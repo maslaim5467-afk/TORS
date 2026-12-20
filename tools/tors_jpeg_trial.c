@@ -329,6 +329,10 @@ int main(int argc, char **argv) {
         fprintf(stderr, "JPEG metadata marker audit could not parse one or more files.\\n");
         return EXIT_FAILURE;
     }
+    /* Audit streams are temporary; retain only the source and trial artifacts. */
+    (void)remove(original_meta);
+    (void)remove(sequential_meta);
+    (void)remove(progressive_meta);
 
     if (seq_equal && seq_meta == 1 && sequential_bytes < original_bytes) {
         best_method = "sequential_optimize";
@@ -377,8 +381,13 @@ int main(int argc, char **argv) {
     fprintf(report, "selected_candidate_bytes=%llu\n", best_bytes);
     fprintf(report, "selected_size_reduction_bytes=%lld\n",
         (long long)original_bytes - (long long)best_bytes);
-    fprintf(report, "metadata_policy=jpegtran_copy_all_requested_not_yet_marker_audited\n");
-    fprintf(report, "correctness_scope=decoded_pixel_stream_equality_using_same_djpeg_decoder\n");
+    fprintf(report, "sequential_metadata_markers_exact_match=%s\\n", seq_meta == 1 ? "PASS" : "FAIL");
+    fprintf(report, "progressive_metadata_markers_exact_match=%s\\n", prog_meta == 1 ? "PASS" : "FAIL");
+    fprintf(report, "metadata_audit_scope=APP0-APP15_and_COM_marker_type_length_payload_and_order\\n");
+    fprintf(report, "metadata_audit_limit=does_not_compare_fill_byte_count_or_non_APP_COM_coding_markers\\n");
+    fprintf(report, "candidate_acceptance=pixel_exact_and_metadata_exact_and_strictly_smaller\\n");
+    fprintf(report, "metadata_policy=APPn_COM_segments_must_match_exactly\\n");
+    fprintf(report, "correctness_scope=decoded_pixel_stream_equality_using_same_djpeg_decoder_plus_APPn_COM_segment_equality\\n");
     fprintf(report, "method=lossless_DCT_coefficient_transcode_with_sequential_and_progressive_Huffman_optimization\n");
     fprintf(report, "interpretation=offline_candidate_generation_not_network_savings_until_precomputed_before_delivery\n");
     fclose(report);
