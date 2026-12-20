@@ -1,0 +1,11 @@
+TORS JPEG experiment 02 - lossless Huffman optimization
+source_url=https://commons.wikimedia.org/wiki/Special:Redirect/file/Public_domain_photography_04.jpg
+http_status=200
+downloaded_body_bytes=9747864
+original_jpeg_bytes=9747864
+candidate_jpeg_bytes=10256527
+decoded_pixel_exact_match=PASS
+size_reduction_bytes=-508663
+metadata_policy=jpegtran_copy_all
+method=jpegtran_lossless_dct_coefficient_transcode_with_huffman_optimization
+interpretation=offline_candidate_generation_not_network_savings_until_precomputed_before_delivery
