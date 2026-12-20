@@ -7,6 +7,9 @@ set(CMAKE_C_EXTENSIONS OFF)
 
 option(TORS_BUILD_TESTS "Build TORS unit tests" ON)
 
+find_package(CURL REQUIRED)
+find_package(ZLIB REQUIRED)
+
 add_library(tors_core STATIC
     src/tors_core.c
     src/tors_r12.c
@@ -23,6 +26,14 @@ add_executable(tors-lab
     tools/tors_lab.c
 )
 target_link_libraries(tors-lab PRIVATE tors_core)
+
+add_executable(tors-image-trial
+    tools/tors_image_trial.c
+)
+target_link_libraries(tors-image-trial PRIVATE CURL::libcurl ZLIB::ZLIB)
+target_compile_options(tors-image-trial PRIVATE
+    $<$<C_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>
+)
 target_compile_options(tors-lab PRIVATE
     $<$<C_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>
 )
