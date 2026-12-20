@@ -372,3 +372,47 @@ second image is only 313 × 234 pixels; a larger and more diverse corpus is
 required before drawing broader conclusions. Metadata marker equivalence is
 still unverified, and both runs generate candidates after downloading the
 original, so neither run measures actual network savings.
+
+## Experiment 07 — JPEG metadata marker audit
+
+### Purpose
+
+Close the metadata-preservation gap in the sequential/progressive JPEG trials.
+The C17 JPEG driver now extracts and compares APP0-APP15 and COM marker
+segments from the original and each candidate.
+
+### Parser behavior
+
+- Starts from the JPEG SOI marker and walks marker segments through EOI.
+- Captures APP0-APP15 and COM segment marker, declared length, payload, and
+  ordering into a temporary audit stream.
+- Parses SOS headers and skips entropy-coded scan data correctly.
+- Treats FF00 as a stuffed data byte and RST0-RST7 as restart markers.
+- Resumes marker parsing when a non-stuffed, non-restart marker terminates a
+  scan, so metadata between progressive scans is not silently skipped.
+- Compares the extracted metadata streams byte-for-byte.
+
+The comparison uses canonical FF marker prefixes. It verifies marker type,
+segment length, payload bytes, and ordering. It does not compare the number of
+FF fill bytes preceding a marker, nor does it claim equivalence of non-APP/COM
+coding markers or all possible application-specific semantics.
+
+### Strict candidate acceptance
+
+A candidate is eligible for selection only when all of the following hold:
+
+1. Decoded pixel stream exactly matches the original under the same decoder.
+2. APP0-APP15 and COM metadata marker streams exactly match the original.
+3. Candidate JPEG size is strictly smaller than the original.
+
+If no candidate passes all three conditions with a strict size reduction, the
+driver copies the original into the selected-candidate path. A zero-byte or
+negative saving is not reported as a compression win.
+
+### Current implementation status
+
+The C17 implementation has been committed and the GitHub Actions JPEG workflow
+has been triggered. Its run must complete before recording measured metadata
+results. The parser's audit scope is deliberately explicit: APPn/COM segment
+identity and ordering are checked, but this is not yet a full semantic audit of
+EXIF, ICC, XMP, IPTC, thumbnails, or every vendor-specific metadata convention.
