@@ -334,3 +334,20 @@ The JPEG workflow records the original, sequential candidate, progressive
 candidate, selected candidate, and `jpegtran-report.txt` under
 `experiments/jpeg-lossless/`. The workflow runs manually or automatically
 when the JPEG trial driver or its workflow changes.
+
+
+### Additional input — baseline/structure contrast sample
+
+To avoid drawing conclusions from one progressive photograph alone, the workflow
+also runs the same C17 driver against
+[JPEG example JPG RIP 100.jpg](https://commons.wikimedia.org/wiki/File:JPEG_example_JPG_RIP_100.jpg)
+from Wikimedia Commons. The file page identifies the author as Toytoy at
+English Wikipedia and offers the image under CC BY-SA 3.0 (with additional
+compatible license choices listed on the page). Attribution and license details
+must accompany redistribution. The sample is 313 × 234 pixels and approximately
+81 KB; it is a format-structure test, not a substitute for large photographic
+corpora.
+
+The C17 parser determines the actual SOF marker at runtime. We do not assume
+this file is baseline merely from its name or age. The report's
+`original_jpeg_frame_type` field is the evidence for its actual coding type.
