@@ -63,6 +63,14 @@ jobs:
             experiments/jpeg-lossless
           rm -f experiments/jpeg-lossless/*.ppm
 
+      - name: Run baseline-candidate JPEG sample
+        run: |
+          mkdir -p experiments/jpeg-baseline-sample
+          ./build/tors-jpeg-trial \
+            "https://commons.wikimedia.org/wiki/Special:Redirect/file/JPEG_example_JPG_RIP_100.jpg" \
+            experiments/jpeg-baseline-sample
+          rm -f experiments/jpeg-baseline-sample/*.ppm
+
       - name: Commit reproducible artifacts
         run: |
           git config user.name "github-actions[bot]"
@@ -71,7 +79,12 @@ jobs:
                   experiments/jpeg-lossless/candidate.sequential.jpg \
                   experiments/jpeg-lossless/candidate.progressive.jpg \
                   experiments/jpeg-lossless/candidate.jpegtran.jpg \
-                  experiments/jpeg-lossless/jpegtran-report.txt
+                  experiments/jpeg-lossless/jpegtran-report.txt \
+                  experiments/jpeg-baseline-sample/original.jpg \
+                  experiments/jpeg-baseline-sample/candidate.sequential.jpg \
+                  experiments/jpeg-baseline-sample/candidate.progressive.jpg \
+                  experiments/jpeg-baseline-sample/candidate.jpegtran.jpg \
+                  experiments/jpeg-baseline-sample/jpegtran-report.txt
           if git diff --cached --quiet; then
             echo "No artifact changes."
           else
