@@ -235,3 +235,56 @@ The current TORS-R12 predictor is designed for unpacked 12-bit Bayer samples and
 - `report.txt` — measurements and exact round-trip result.
 
 The workflow can be started manually from the repository's Actions tab. It commits generated artifacts to this directory. The test intentionally retains a negative result if the candidate is larger.
+
+
+## Experiment 05 — JPEG lossless Huffman optimization
+
+### Hypothesis
+
+Some JPEG files may contain non-optimal Huffman entropy tables. Rewriting the JPEG
+with `jpegtran -optimize` may reduce the encoded file size without changing any
+decoded pixel. This is a format-specific lossless baseline, not yet a TORS-native
+codec.
+
+### Method
+
+- C17 driver: `tools/tors_jpeg_trial.c` (`tors-jpeg-trial`).
+- Download source bytes using libcurl.
+- Generate a candidate with
+  `jpegtran -copy all -optimize` from libjpeg-turbo.
+- Decode both files with the same `djpeg -pnm` implementation and compare the
+  resulting PPM byte streams exactly.
+- Preserve JPEG extra markers using `-copy all`; metadata preservation still
+  needs a dedicated marker-by-marker audit.
+- Keep the candidate even when it is larger; the report records negative savings.
+
+### Run
+
+Install `libcurl4-openssl-dev`, `libjpeg-turbo-progs`, CMake, and a C17 compiler,
+then:
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel
+mkdir -p experiments/jpeg-lossless
+./build/tors-jpeg-trial "https://commons.wikimedia.org/wiki/Special:Redirect/file/Public_domain_photography_04.jpg" experiments/jpeg-lossless
+```
+
+### Success criteria and limits
+
+- `decoded_pixel_exact_match=PASS` is required for correctness.
+- Compression success requires candidate JPEG bytes to be strictly smaller.
+- This is an offline benchmark: the original is downloaded before the candidate
+  is generated. It does not reduce bytes in this run.
+- A later delivery experiment must precompute the candidate at the origin or
+  cooperating server and serve the smaller representation before the metered
+  connection transfers it.
+- `-copy all` requests marker preservation, but exact metadata equivalence is
+  not yet asserted. Pixel equality and metadata preservation are separate tests.
+- This method is an established baseline from libjpeg-turbo; it is not claimed
+  as a novel TORS algorithm.
+
+### Artifacts
+
+The manual workflow `.github/workflows/jpeg-trial.yml` stores the original JPEG,
+optimized candidate, and report under `experiments/jpeg-lossless/`.
