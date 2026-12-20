@@ -38,8 +38,6 @@ tors_jp_status tors_jp_pack(
     if (metadata_size > SIZE_MAX - TORS_JP_HEADER_SIZE ||
         jpeg_size > SIZE_MAX - TORS_JP_HEADER_SIZE - metadata_size)
         return TORS_JP_SIZE_OVERFLOW;
-    if (metadata_size > UINT64_MAX || jpeg_size > UINT64_MAX)
-        return TORS_JP_SIZE_OVERFLOW;
     total = TORS_JP_HEADER_SIZE + metadata_size + jpeg_size;
     if (output_capacity < total) return TORS_JP_BUFFER_TOO_SMALL;
 
