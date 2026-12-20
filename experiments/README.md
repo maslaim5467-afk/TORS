@@ -288,3 +288,49 @@ mkdir -p experiments/jpeg-lossless
 
 The manual workflow `.github/workflows/jpeg-trial.yml` stores the original JPEG,
 optimized candidate, and report under `experiments/jpeg-lossless/`.
+
+
+## Experiment 06 — sequential versus progressive JPEG representation
+
+### Question
+
+Can a JPEG be represented with fewer bytes by changing its entropy-coded
+representation from sequential to progressive (or vice versa), while preserving
+the decoded pixels exactly?
+
+### Method
+
+The C17 driver `tools/tors_jpeg_trial.c` now creates two candidates from the
+same downloaded source:
+
+1. Sequential Huffman optimization:
+   `jpegtran -copy all -optimize`.
+2. Progressive Huffman optimization:
+   `jpegtran -copy all -progressive -optimize`.
+
+Both candidates are decoded with the same `djpeg -pnm` decoder and compared
+byte-for-byte against the decoded original. The driver also inspects the source
+Start Of Frame marker to report whether the input is baseline or progressive
+DCT (among other JPEG frame types). It selects the smallest candidate that
+passes pixel equality; if neither is smaller, it retains a valid candidate and
+reports the negative or zero reduction.
+
+### Acceptance criteria
+
+- Both candidates must decode to exactly the same PPM byte stream as the
+  original under the same decoder.
+- A compression win exists only if the selected candidate is strictly smaller
+  than the original JPEG.
+- Metadata copying is requested with `-copy all`, but marker-by-marker
+  metadata equivalence is not yet verified.
+- This is still an offline benchmark: candidates are created after downloading
+  the original, so the experiment itself does not reduce network transfer.
+- The method is a comparison of established libjpeg-turbo functionality, not a
+  claim of a novel TORS codec.
+
+### Artifacts
+
+The JPEG workflow records the original, sequential candidate, progressive
+candidate, selected candidate, and `jpegtran-report.txt` under
+`experiments/jpeg-lossless/`. The workflow runs manually or automatically
+when the JPEG trial driver or its workflow changes.
