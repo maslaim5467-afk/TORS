@@ -276,8 +276,10 @@ int main(int argc, char **argv) {
     fprintf(report, "original_jpeg_frame_type=%s\n", sof_name(sof));
     fprintf(report, "sequential_candidate_bytes=%llu\n", sequential_bytes);
     fprintf(report, "sequential_decoded_pixel_exact_match=%s\n", seq_equal ? "PASS" : "FAIL");
+    fprintf(report, "sequential_jpeg_bitstream_identical_to_original=%s\n", seq_identical ? "YES" : "NO");
     fprintf(report, "progressive_candidate_bytes=%llu\n", progressive_bytes);
     fprintf(report, "progressive_decoded_pixel_exact_match=%s\n", prog_equal ? "PASS" : "FAIL");
+    fprintf(report, "progressive_jpeg_bitstream_identical_to_original=%s\n", prog_identical ? "YES" : "NO");
     fprintf(report, "selected_method=%s\n", best_method);
     fprintf(report, "selected_candidate_bytes=%llu\n", best_bytes);
     fprintf(report, "selected_size_reduction_bytes=%lld\n",
@@ -290,10 +292,10 @@ int main(int argc, char **argv) {
 
     printf("Downloaded: %llu bytes (HTTP %ld)\n", state.bytes, status);
     printf("Original JPEG: %llu bytes (%s)\n", original_bytes, sof_name(sof));
-    printf("Sequential candidate: %llu bytes; pixel equality: %s\n",
-        sequential_bytes, seq_equal ? "PASS" : "FAIL");
-    printf("Progressive candidate: %llu bytes; pixel equality: %s\n",
-        progressive_bytes, prog_equal ? "PASS" : "FAIL");
+    printf("Sequential candidate: %llu bytes; pixel equality: %s; bitstream identical: %s\n",
+        sequential_bytes, seq_equal ? "PASS" : "FAIL", seq_identical ? "YES" : "NO");
+    printf("Progressive candidate: %llu bytes; pixel equality: %s; bitstream identical: %s\n",
+        progressive_bytes, prog_equal ? "PASS" : "FAIL", prog_identical ? "YES" : "NO");
     printf("Selected: %s (%llu bytes)\n", best_method, best_bytes);
     printf("Note: candidate generation is offline and occurs after download; this run is not network saving.\n");
     rc = (seq_equal && prog_equal) ? EXIT_SUCCESS : EXIT_FAILURE;
