@@ -68,15 +68,97 @@ static int files_equal(const char *a, const char *b) {
     return equal;
 }
 
+static int copy_file(const char *src, const char *dst) {
+    FILE *in = fopen(src, "rb");
+    FILE *out;
+    unsigned char buffer[16384];
+    size_t n;
+    int ok = 1;
+    if (in == NULL) return 0;
+    out = fopen(dst, "wb");
+    if (out == NULL) {
+        fclose(in);
+        return 0;
+    }
+    while ((n = fread(buffer, 1U, sizeof(buffer), in)) != 0U) {
+        if (fwrite(buffer, 1U, n, out) != n) {
+            ok = 0;
+            break;
+        }
+    }
+    if (ferror(in) || fclose(in) != 0) ok = 0;
+    if (fclose(out) != 0) ok = 0;
+    return ok;
+}
+
+/* Return the first JPEG Start Of Frame marker found before the first scan. */
+static int jpeg_sof_marker(const char *path) {
+    FILE *f = fopen(path, "rb");
+    int a, marker, hi, lo;
+    unsigned int length;
+    if (f == NULL) return -1;
+    if (fgetc(f) != 0xff || fgetc(f) != 0xd8) {
+        fclose(f);
+        return -1;
+    }
+    for (;;) {
+        a = fgetc(f);
+        if (a == EOF) break;
+        if (a != 0xff) continue;
+        do {
+            marker = fgetc(f);
+        } while (marker == 0xff);
+        if (marker == EOF || marker == 0xda || marker == 0xd9) break;
+        if (marker == 0x01 || (marker >= 0xd0 && marker <= 0xd7)) continue;
+        hi = fgetc(f);
+        lo = fgetc(f);
+        if (hi == EOF || lo == EOF) break;
+        length = ((unsigned int)hi << 8) | (unsigned int)lo;
+        if (length < 2U) break;
+        if ((marker >= 0xc0 && marker <= 0xc3) ||
+            (marker >= 0xc5 && marker <= 0xc7) ||
+            (marker >= 0xc9 && marker <= 0xcb) ||
+            (marker >= 0xcd && marker <= 0xcf)) {
+            fclose(f);
+            return marker;
+        }
+        if (fseek(f, (long)(length - 2U), SEEK_CUR) != 0) break;
+    }
+    fclose(f);
+    return -1;
+}
+
+static const char *sof_name(int marker) {
+    switch (marker) {
+        case 0xc0: return "SOF0_baseline_DCT";
+        case 0xc1: return "SOF1_extended_sequential_DCT";
+        case 0xc2: return "SOF2_progressive_DCT";
+        case 0xc3: return "SOF3_lossless";
+        case 0xc5: return "SOF5_differential_sequential_DCT";
+        case 0xc6: return "SOF6_differential_progressive_DCT";
+        case 0xc7: return "SOF7_differential_lossless";
+        case 0xc9: return "SOF9_extended_sequential_arithmetic";
+        case 0xca: return "SOF10_progressive_arithmetic";
+        case 0xcb: return "SOF11_lossless_arithmetic";
+        case 0xcd: return "SOF13_differential_sequential_arithmetic";
+        case 0xce: return "SOF14_differential_progressive_arithmetic";
+        case 0xcf: return "SOF15_differential_lossless_arithmetic";
+        default: return "unknown_or_unreadable";
+    }
+}
+
 int main(int argc, char **argv) {
-    char original[1024], candidate[1024], original_ppm[1024], candidate_ppm[1024];
-    char command[4096], report_path[1024];
+    char original[1024], sequential[1024], progressive[1024], best[1024];
+    char original_ppm[1024], sequential_ppm[1024], progressive_ppm[1024];
+    char command[8192], report_path[1024];
     CURL *curl = NULL;
     CURLcode cc;
     long status = 0L;
     download_state state;
-    unsigned long long original_bytes, candidate_bytes;
-    int pixels_equal;
+    unsigned long long original_bytes, sequential_bytes, progressive_bytes;
+    int seq_equal, prog_equal, sof;
+    const char *best_method = "none";
+    unsigned long long best_bytes = 0ULL;
     FILE *report;
     int rc = EXIT_FAILURE;
 
@@ -85,9 +167,12 @@ int main(int argc, char **argv) {
         return EXIT_FAILURE;
     }
     if (snprintf(original, sizeof(original), "%s/original.jpg", argv[2]) >= (int)sizeof(original) ||
-        snprintf(candidate, sizeof(candidate), "%s/candidate.jpegtran.jpg", argv[2]) >= (int)sizeof(candidate) ||
+        snprintf(sequential, sizeof(sequential), "%s/candidate.sequential.jpg", argv[2]) >= (int)sizeof(sequential) ||
+        snprintf(progressive, sizeof(progressive), "%s/candidate.progressive.jpg", argv[2]) >= (int)sizeof(progressive) ||
+        snprintf(best, sizeof(best), "%s/candidate.jpegtran.jpg", argv[2]) >= (int)sizeof(best) ||
         snprintf(original_ppm, sizeof(original_ppm), "%s/original.ppm", argv[2]) >= (int)sizeof(original_ppm) ||
-        snprintf(candidate_ppm, sizeof(candidate_ppm), "%s/candidate.ppm", argv[2]) >= (int)sizeof(candidate_ppm) ||
+        snprintf(sequential_ppm, sizeof(sequential_ppm), "%s/sequential.ppm", argv[2]) >= (int)sizeof(sequential_ppm) ||
+        snprintf(progressive_ppm, sizeof(progressive_ppm), "%s/progressive.ppm", argv[2]) >= (int)sizeof(progressive_ppm) ||
         snprintf(report_path, sizeof(report_path), "%s/jpegtran-report.txt", argv[2]) >= (int)sizeof(report_path)) {
         fprintf(stderr, "Output path is too long.\n");
         return EXIT_FAILURE;
@@ -109,7 +194,7 @@ int main(int argc, char **argv) {
     curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 8L);
     curl_easy_setopt(curl, CURLOPT_FAILONERROR, 1L);
     curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
-    curl_easy_setopt(curl, CURLOPT_USERAGENT, "TORS-research/0.2 (JPEG lossless optimization experiment)");
+    curl_easy_setopt(curl, CURLOPT_USERAGENT, "TORS-research/0.3 (JPEG representation experiment)");
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, receive_body);
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, &state);
     cc = curl_easy_perform(curl);
@@ -123,9 +208,13 @@ int main(int argc, char **argv) {
 
     if (snprintf(command, sizeof(command),
         "jpegtran -copy all -optimize -outfile '%s' '%s' && "
+        "jpegtran -copy all -progressive -optimize -outfile '%s' '%s' && "
+        "djpeg -pnm -outfile '%s' '%s' && "
         "djpeg -pnm -outfile '%s' '%s' && "
         "djpeg -pnm -outfile '%s' '%s'",
-        candidate, original, original_ppm, original, candidate_ppm, candidate) >= (int)sizeof(command)) {
+        sequential, original, progressive, original,
+        original_ppm, original, sequential_ppm, sequential,
+        progressive_ppm, progressive) >= (int)sizeof(command)) {
         fprintf(stderr, "Command is too long.\n");
         return EXIT_FAILURE;
     }
@@ -133,36 +222,78 @@ int main(int argc, char **argv) {
         fprintf(stderr, "jpegtran/djpeg processing failed. Ensure libjpeg-turbo tools are installed.\n");
         return EXIT_FAILURE;
     }
-    if (!file_size(original, &original_bytes) || !file_size(candidate, &candidate_bytes)) {
+    if (!file_size(original, &original_bytes) ||
+        !file_size(sequential, &sequential_bytes) ||
+        !file_size(progressive, &progressive_bytes)) {
         fprintf(stderr, "Could not measure JPEG files.\n");
         return EXIT_FAILURE;
     }
-    pixels_equal = files_equal(original_ppm, candidate_ppm);
+    seq_equal = files_equal(original_ppm, sequential_ppm);
+    prog_equal = files_equal(original_ppm, progressive_ppm);
+    sof = jpeg_sof_marker(original);
+
+    if (seq_equal && sequential_bytes < original_bytes) {
+        best_method = "sequential_optimize";
+        best_bytes = sequential_bytes;
+        if (!copy_file(sequential, best)) {
+            fprintf(stderr, "Could not save selected candidate.\n");
+            return EXIT_FAILURE;
+        }
+    }
+    if (prog_equal && progressive_bytes < (best_method[0] == 'n' ? original_bytes : best_bytes)) {
+        best_method = "progressive_optimize";
+        best_bytes = progressive_bytes;
+        if (!copy_file(progressive, best)) {
+            fprintf(stderr, "Could not save selected candidate.\n");
+            return EXIT_FAILURE;
+        }
+    }
+    if (best_method[0] == 'n') {
+        if (seq_equal && sequential_bytes <= original_bytes) {
+            best_method = "sequential_optimize_no_reduction";
+            best_bytes = sequential_bytes;
+            if (!copy_file(sequential, best)) return EXIT_FAILURE;
+        } else if (prog_equal) {
+            best_method = "progressive_optimize_no_reduction";
+            best_bytes = progressive_bytes;
+            if (!copy_file(progressive, best)) return EXIT_FAILURE;
+        }
+    }
 
     report = fopen(report_path, "w");
     if (report == NULL) {
         fprintf(stderr, "Could not create report.\n");
         return EXIT_FAILURE;
     }
-    fprintf(report, "TORS JPEG experiment 02 - lossless Huffman optimization\n");
+    fprintf(report, "TORS JPEG experiment 03 - sequential vs progressive lossless representation\n");
     fprintf(report, "source_url=%s\n", argv[1]);
     fprintf(report, "http_status=%ld\n", status);
     fprintf(report, "downloaded_body_bytes=%llu\n", state.bytes);
     fprintf(report, "original_jpeg_bytes=%llu\n", original_bytes);
-    fprintf(report, "candidate_jpeg_bytes=%llu\n", candidate_bytes);
-    fprintf(report, "decoded_pixel_exact_match=%s\n", pixels_equal ? "PASS" : "FAIL");
-    fprintf(report, "size_reduction_bytes=%lld\n", (long long)original_bytes - (long long)candidate_bytes);
-    fprintf(report, "metadata_policy=jpegtran_copy_all\n");
-    fprintf(report, "method=jpegtran_lossless_dct_coefficient_transcode_with_huffman_optimization\n");
+    fprintf(report, "original_sof_marker=0x%02X\n", sof < 0 ? 0 : sof);
+    fprintf(report, "original_jpeg_frame_type=%s\n", sof_name(sof));
+    fprintf(report, "sequential_candidate_bytes=%llu\n", sequential_bytes);
+    fprintf(report, "sequential_decoded_pixel_exact_match=%s\n", seq_equal ? "PASS" : "FAIL");
+    fprintf(report, "progressive_candidate_bytes=%llu\n", progressive_bytes);
+    fprintf(report, "progressive_decoded_pixel_exact_match=%s\n", prog_equal ? "PASS" : "FAIL");
+    fprintf(report, "selected_method=%s\n", best_method);
+    fprintf(report, "selected_candidate_bytes=%llu\n", best_bytes);
+    fprintf(report, "selected_size_reduction_bytes=%lld\n",
+        (long long)original_bytes - (long long)best_bytes);
+    fprintf(report, "metadata_policy=jpegtran_copy_all_requested_not_yet_marker_audited\n");
+    fprintf(report, "correctness_scope=decoded_pixel_stream_equality_using_same_djpeg_decoder\n");
+    fprintf(report, "method=lossless_DCT_coefficient_transcode_with_sequential_and_progressive_Huffman_optimization\n");
     fprintf(report, "interpretation=offline_candidate_generation_not_network_savings_until_precomputed_before_delivery\n");
     fclose(report);
 
     printf("Downloaded: %llu bytes (HTTP %ld)\n", state.bytes, status);
-    printf("Original JPEG:  %llu bytes\n", original_bytes);
-    printf("Candidate JPEG: %llu bytes\n", candidate_bytes);
-    printf("Decoded pixel equality: %s\n", pixels_equal ? "PASS" : "FAIL");
-    printf("Size reduction: %lld bytes\n", (long long)original_bytes - (long long)candidate_bytes);
-    printf("Note: candidate is generated after download; this run is not network saving.\n");
-    rc = pixels_equal ? EXIT_SUCCESS : EXIT_FAILURE;
+    printf("Original JPEG: %llu bytes (%s)\n", original_bytes, sof_name(sof));
+    printf("Sequential candidate: %llu bytes; pixel equality: %s\n",
+        sequential_bytes, seq_equal ? "PASS" : "FAIL");
+    printf("Progressive candidate: %llu bytes; pixel equality: %s\n",
+        progressive_bytes, prog_equal ? "PASS" : "FAIL");
+    printf("Selected: %s (%llu bytes)\n", best_method, best_bytes);
+    printf("Note: candidate generation is offline and occurs after download; this run is not network saving.\n");
+    rc = (seq_equal && prog_equal) ? EXIT_SUCCESS : EXIT_FAILURE;
     return rc;
 }
