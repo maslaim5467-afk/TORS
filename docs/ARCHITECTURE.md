@@ -1,180 +1,242 @@
-# TORS Conceptual Architecture
+# TORS System Architecture
 
-**Status:** Initial design hypothesis. This document describes proposed boundaries and responsibilities; it is not a description of completed implementation.
+**Status:** Architecture baseline — proposed design, not a claim of implemented functionality.  
+**Primary language:** C17 for the shared core.  
+**Initial platforms:** Android and Linux.
 
-## 1. Design objective
+## 1. Architectural decision
 
-TORS should separate optimization policy from the mechanisms used to communicate with remote services. Each strategy should be independently testable, measurable, and integrated only where the application or remote endpoint supports it.
+TORS will use one platform-independent C core with separate platform adapters for Android and Linux. Platform-specific permissions, lifecycle, network APIs, and integration mechanisms belong in those adapters, not in the shared core.
 
-The architecture must make optimization placement explicit. A client-side component can choose what to request and reuse valid local resources, but transformations of server-produced content generally need to happen at the origin, backend, CDN, or another authorized point before delivery.
+The project has two complementary operating modes:
 
-## 2. Conceptual data path
+1. **Application Integration Mode:** an application explicitly integrates the TORS API. This is the primary path for content-aware optimization because the application can provide resource semantics and, where necessary, cooperate with its backend.
+2. **Network Research Mode:** TORS uses supported operating-system networking interfaces to observe, account for, route, and study traffic. This mode enables broader network research, but does not imply that encrypted application payloads can be transparently inspected or compressed.
 
-    Application / User Workflow
-              |
-              v
-       TORS Integration API
-              |
-              v
-         Request Planner
-              |
-       +------+------+
-       |             |
-       v             v
-    Resource      Cache
-    Metadata   Coordinator
-       |             |
-       v             |
-    Strategy Selector
-       |
-       v
-    Optimization Plan
-       |
-       v
-    Compatible Transport Adapter
-       |
-       v
-    Authorized Origin / Backend / CDN
-       |
-       v
-    Network Transfer
-       |
-       v
-    Integrity & Result Validation
-       |
-       v
-    Application
+The same core policy, cache, strategy, integrity, and measurement concepts should be reusable across both modes.
 
-This is a logical view. Deployments may place components on the client, in an application backend, or at the origin service.
+## 2. High-level architecture
 
-## 3. Proposed components
+    Applications
+         |
+    +----+----------------+
+    |                     |
+    Application API   Network Research
+    |                     |
+    +----------+----------+
+               |
+       +-----------------------+
+       |    TORS Shared Core   |
+       |          C17          |
+       | Request Planner       |
+       | Strategy Registry     |
+       | Resource Metadata     |
+       | Cache Coordinator     |
+       | Transfer Scheduler    |
+       | Integrity / Validation|
+       | Metrics / Diagnostics |
+       +-----------------------+
+               |
+       Platform Adapter API
+          /            \
+         /              \
+    Android Adapter   Linux Adapter
+    Kotlin + JNI      C + Linux APIs
+         |                 |
+    Android APIs       Linux APIs
+    VPNService         TUN / sockets
+    App lifecycle      routing / netlink
+         \                 /
+          +-------+-------+
+                  |
+           Network Interfaces
+                  |
+       Authorized Remote Services
 
-### 3.1 Integration API
+This is a logical architecture. It does not require every deployment to enable both operating modes.
 
-Provides a stable interface for an application to describe a resource request and its requirements, such as resource identity, expected data type, required dimensions or quality constraints, freshness requirements, and whether partial or deferred content is acceptable.
+## 3. Shared Core — C17
 
-The API must not silently weaken application semantics.
+The shared core owns portable policy and data-processing logic. It should not directly depend on Android framework classes, Linux-only headers, or a particular UI/runtime.
 
-### 3.2 Request Planner
+### 3.1 Core modules
 
-Builds a request plan from application requirements, resource metadata, cache state, and available server capabilities. It may request a specific representation, validate a cached resource, retrieve a bounded subset, request an incremental update, or fall back to an ordinary full request.
+- **Public C API:** stable entry points for initialization, configuration, resource requests, transfer events, and shutdown.
+- **Request Planner:** turns application requirements and known endpoint capabilities into a transfer plan.
+- **Strategy Registry:** registers available optimization strategies and their preconditions.
+- **Resource Metadata:** tracks resource identity, representation, version, validators, integrity data, and freshness.
+- **Cache Coordinator:** manages reusable resources while respecting authorization and representation boundaries.
+- **Transfer Scheduler:** coordinates priorities, cancellation, retries, and bounded concurrency.
+- **Integrity and Validation:** verifies complete results and safely handles invalid or incomplete data.
+- **Metrics:** records byte counts, timings, selected strategies, and fallback outcomes.
+- **Configuration and Policy:** defines limits, permitted modes, and strategy selection without embedding platform policy in algorithms.
 
-### 3.3 Resource Metadata
+### 3.2 Core portability rules
 
-Tracks information needed for safe decisions:
-- stable resource identity;
-- representation and content type;
-- version or validator;
-- dimensions or encoding parameters where relevant;
-- integrity information;
-- freshness and cache policy.
+- Use C17 as the initial language baseline.
+- Keep operating-system calls behind platform interfaces.
+- Avoid mandatory heavyweight runtime dependencies.
+- Define explicit ownership and lifetime rules for buffers and resources.
+- Use bounded allocations and make failure paths explicit.
+- Keep the public ABI small and versioned.
+- Make modules independently testable with deterministic inputs.
+- Do not expose sensitive payloads or credentials through diagnostic interfaces.
 
-Metadata must be scoped correctly to avoid mixing users, authorization contexts, or representation variants.
+## 4. Platform adapters
 
-### 3.4 Cache Coordinator
+### 4.1 Android
 
-Manages reusable resources and their validity. It must respect freshness directives, authorization boundaries, representation dimensions, and explicit invalidation.
+**Platform layer:** Kotlin for Android lifecycle and framework integration; C17 core compiled as a native library and accessed through JNI.
 
-A cache entry is not reusable merely because its URL matches.
+Responsibilities:
+- Load, initialize, configure, and shut down the native core.
+- Expose application integration APIs to Android applications.
+- Manage Android lifecycle, permissions, foreground-service requirements, and user consent.
+- Provide network accounting and platform-specific diagnostics.
+- Implement an optional network research adapter using Android VPNService.
+- Apply per-application routing rules where supported by the Android API and user-approved VPN configuration.
 
-### 3.5 Strategy Selector
+Important boundaries:
+- VPNService provides a user-consented VPN interface; it does not grant arbitrary access to plaintext inside other applications.
+- VPN mode can route IP packets through a TUN file descriptor. TORS can inspect packet-level properties available at that layer, account for bytes, and make permitted routing decisions.
+- HTTPS and end-to-end encrypted payloads remain encrypted. TORS must not claim to compress or rewrite their application content without endpoint/application cooperation and an explicitly authorized design.
+- VPN routing can affect battery, latency, compatibility, and connectivity. These costs must be measured.
+- Android version differences and device/vendor behavior must be tested rather than assumed.
 
-Chooses among registered strategies based on declared capabilities and constraints. A strategy should declare what data it can optimize, where it must execute, required endpoint support, whether it is lossless or lossy, expected resource costs, and fallback behavior.
+### 4.2 Linux
 
-### 3.6 Optimization Strategies
+**Platform layer:** C17 daemon/service and Linux system interfaces.
 
-Initial strategy families:
-- image representation selection;
-- text and structured-payload compression;
-- cache validation and reuse;
-- selective retrieval;
-- delta retrieval.
+Responsibilities:
+- Provide a native application integration library.
+- Run an optional user-configured network research service.
+- Use TUN interfaces for packet-level routing experiments where authorized.
+- Use sockets and supported Linux networking interfaces for transport and diagnostics.
+- Integrate with routing and firewall configuration only through explicit, documented setup.
+- Handle service lifecycle, privileges, and cleanup safely.
 
-Strategies should be modular and independently testable. The engine must not assume every server supports every mechanism.
+Important boundaries:
+- Creating or configuring TUN devices and changing routes generally requires administrative privileges or capabilities such as CAP_NET_ADMIN.
+- TUN provides IP packets, not automatic access to decrypted application data.
+- TLS and end-to-end encryption remain intact unless the application or a specifically authorized endpoint participates in processing.
+- The service should run with the least privilege practical and separate privileged setup from unprivileged processing where possible.
 
-### 3.7 Transport Adapter
+## 5. Operating modes
 
-Connects the planned operation to a supported network stack or application transport. It handles protocol-specific details without bypassing TLS or application security.
+### Mode A — Application Integration
 
-The adapter should expose enough instrumentation to count actual transferred bytes while avoiding collection of unnecessary sensitive payload content.
+This is the primary content-aware optimization mode.
 
-### 3.8 Integrity and Result Validation
+An integrated application supplies resource intent and requirements to TORS. TORS can then coordinate supported mechanisms such as:
+- requesting an image variant with suitable dimensions;
+- selecting a supported compressed representation;
+- validating and reusing a cached resource;
+- requesting only a needed page, range, or field;
+- retrieving a delta from a compatible endpoint;
+- validating the resulting content before returning it to the application.
 
-Checks that received content is complete and valid. For incremental transfer, it verifies the base version and resulting representation. On mismatch, missing base data, or failed validation, it should use a safe fallback.
+The origin, backend, CDN, or application protocol must support the relevant behavior. TORS cannot force an unrelated remote service to generate a smaller representation or a delta.
 
-### 3.9 Metrics and Diagnostics
+### Mode B — Network Research
 
-Records experiment-relevant measurements: inbound and outbound bytes, request counts, timing, selected strategy and fallback reason, CPU and memory costs, and validation outcome.
+This mode studies traffic beyond applications directly integrated with TORS.
 
-Diagnostics should avoid logging credentials, private payloads, or other sensitive data.
+Depending on platform permissions and configuration, it can:
+- account for traffic by interface, flow, or available application attribution;
+- inspect packet headers and flow metadata exposed by the OS networking path;
+- measure direction, volume, timing, and connection behavior;
+- apply permitted routing, filtering, or traffic-shaping policies;
+- identify candidate workflows for later application-level optimization.
 
-## 4. Execution and deployment models
+It cannot generally inspect, rewrite, or compress arbitrary encrypted payloads. Packet routing is not equivalent to application-content control.
 
-### Model A — Application-integrated client
+### Mode C — Cooperative Gateway / Backend
 
-The application calls TORS directly and requests supported representations from its backend or CDN. This is the preferred initial model because the application can provide resource semantics and the server can explicitly support optimization.
+An authorized gateway, backend, origin, or CDN may participate in content transformation before data reaches the mobile connection. This mode can support transformations that a client-side observer cannot perform on encrypted traffic.
 
-### Model B — Cooperative backend or gateway
+Any plaintext processing must have explicit authorization, documented trust boundaries, and suitable privacy and security controls.
 
-A backend or authorized gateway performs transformations before data is sent over the user's mobile connection. This can support services routed through infrastructure controlled by the project owner.
+## 6. Optimization strategy contract
 
-### Model C — Local cache and request coordination
+Each strategy should declare:
 
-A client component reuses valid local resources and avoids unnecessary requests where application and protocol behavior permit. This saves transfer only when it prevents a response body or resource from being downloaded.
-
-### Explicit limitation — Arbitrary encrypted traffic
-
-TORS must not assume it can inspect or rewrite arbitrary HTTPS or end-to-end encrypted connections. A transparent proxy cannot optimize encrypted payloads without an authorized trust arrangement and endpoint cooperation. Bypassing encryption or access controls is not an architecture strategy.
-
-## 5. Strategy contract
-
-A future strategy interface should conceptually declare:
-
-| Property | Purpose |
+| Property | Meaning |
 |---|---|
-| Identifier | Stable strategy name |
-| Supported resource types | Inputs it can handle |
+| Identifier | Stable strategy name and version |
+| Input types | Resource or request types supported |
 | Execution location | Client, backend, origin, or CDN |
-| Required capabilities | Endpoint or protocol support |
-| Transformation class | Lossless, lossy, or request-only |
-| Preconditions | Metadata, base version, or cache requirements |
-| Output validation | How correctness is checked |
-| Fallback | Safe behavior when optimization is unavailable |
+| Required capabilities | Endpoint and protocol support |
+| Transformation | Lossless, lossy, or request-selection only |
+| Preconditions | Metadata, cache, or base-version requirements |
+| Correctness check | How output is validated |
+| Fallback | Safe behavior when unsupported or unsuccessful |
+| Cost profile | CPU, memory, latency, and storage expectations |
 | Metrics | Measurements needed to evaluate the strategy |
 
-No concrete ABI or programming-language interface is fixed yet. It should be designed after the first validated experiment.
+A strategy must never be selected solely because it promises a high compression ratio. Correctness, compatibility, and measured end-to-end savings take priority.
 
-## 6. Failure handling
+## 7. Data path and trust boundaries
 
-The system should fail safely:
-- unsupported capability → ordinary request;
-- stale or invalid cache entry → revalidate or fetch;
-- unavailable delta base → full resource retrieval;
-- integrity failure → reject the result and use a safe retry or fallback;
-- strategy error → record the reason and continue without that optimization when possible.
+The application integration path and network research path must remain distinct:
 
-An optimization must never silently return incomplete or corrupted application data.
+- The **application path** can carry semantic information such as image dimensions, resource identity, and acceptable quality.
+- The **network path** may only expose packet and flow information, depending on the OS and encryption.
+- The **backend path** can transform content only when it is controlled by or authorized for the project.
 
-## 7. Security and privacy requirements
+The core should receive only the information required for its task. It should not assume that packet metadata can be converted into application-level meaning.
+
+## 8. Measurement architecture
+
+All modes should report measurements through a common metrics model where possible:
+
+- inbound and outbound bytes;
+- total bytes per defined workflow;
+- flow and request counts where available;
+- time to first useful content and completion time;
+- CPU time, memory, and battery impact where measurable;
+- selected optimization and fallback reason;
+- integrity and quality outcomes.
+
+Application-level request accounting and interface-level byte accounting are different measurement layers. They must not be presented as identical: link-layer overhead, retransmissions, VPN encapsulation, and background traffic can create differences. Reports must state exactly where bytes were counted.
+
+## 9. Security, privacy, and failure handling
 
 - Preserve TLS and end-to-end encryption boundaries.
-- Process plaintext only at explicitly authorized endpoints.
-- Respect authentication and per-user authorization.
-- Isolate cache entries by identity and representation context.
-- Avoid storing credentials or sensitive payloads in diagnostics.
-- Make data retention and telemetry minimal and explicit.
+- Never bypass authentication or access controls.
+- Process plaintext only at explicitly authorized endpoints or within the integrated application.
+- Isolate caches by user, authorization context, and representation.
+- Avoid logging credentials, tokens, or unnecessary payload content.
+- Require explicit user consent for VPN-based routing.
+- Apply least privilege and clean up routes/interfaces on shutdown.
+- Fall back to ordinary transfer when a strategy is unsupported, invalid, or fails.
+- Reject corrupted or incomplete results rather than silently returning them.
 
-## 8. Open design questions
+## 10. Initial implementation order
 
-1. Which first workload offers a measurable saving with minimal server changes?
-2. Should the first prototype be an application library, a backend component, or a combination?
-3. Which language and runtime best fit the initial integration target?
-4. What instrumentation can measure bytes accurately on target mobile platforms?
-5. Which standard protocols and formats cover the first use cases without inventing a new protocol?
-6. What quality and latency thresholds are acceptable for image optimization?
+1. **Portable C core skeleton:** build system, public API, lifecycle, configuration, logging policy, and unit-test harness.
+2. **Linux application-integration prototype:** validate the core with a controlled client and server workflow.
+3. **Measurement baseline:** compare ordinary transfer with the integrated TORS workflow at a clearly defined network measurement point.
+4. **First optimization:** implement one server-supported optimization, preferably image representation selection or conditional cache reuse.
+5. **Linux network research adapter:** add TUN-based packet accounting and flow experiments without content interception assumptions.
+6. **Android native integration:** build the C core as an Android native library and expose a narrow JNI/Kotlin interface.
+7. **Android application mode:** validate the same optimization workflow on a real Android device.
+8. **Android VPN research mode:** add opt-in VPN routing and packet-level accounting after the application-integrated path is stable.
+9. **Cross-platform comparison:** compare correctness, byte savings, latency, resource use, and platform-specific overhead.
 
-## 9. Architecture decision rule
+## 11. Open decisions
 
-Do not introduce a custom protocol, compression format, or complex intermediary until a baseline experiment demonstrates that existing mechanisms are insufficient.
+The following should be decided using prototype evidence:
+- exact public C API and ABI versioning;
+- build-system choice and supported compiler versions;
+- Android minimum API level;
+- Linux distributions and kernel baseline;
+- JNI boundary and threading model;
+- cache persistence format;
+- transport libraries, if any, after evaluating standard platform facilities;
+- measurement method and treatment of VPN encapsulation and retransmissions.
 
-Prefer explicit endpoint cooperation, standard mechanisms, modular strategies, measurable outcomes, and safe fallback behavior.
+## 12. Architecture decision rule
+
+Build the portable core first, integrate it with an application-controlled workflow, and prove a measurable saving. Add broader packet-level research as a separate adapter. Do not confuse visibility into network packets with the ability to optimize encrypted application content.
+
+The governing objective remains: **transfer fewer bytes over the user's metered connection while preserving the required content, correctness, security, and usability.**
