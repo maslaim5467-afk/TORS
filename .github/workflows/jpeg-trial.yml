@@ -1,0 +1,46 @@
+name: TORS JPEG lossless optimization experiment
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  jpeg-trial:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+
+      - name: Install native dependencies
+        run: sudo apt-get update && sudo apt-get install -y libcurl4-openssl-dev zlib1g-dev libjpeg-turbo-progs
+
+      - name: Configure and build C17 tools
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --parallel
+
+      - name: Run JPEG lossless optimization trial
+        run: |
+          mkdir -p experiments/jpeg-lossless
+          ./build/tors-jpeg-trial \
+            "https://commons.wikimedia.org/wiki/Special:Redirect/file/Public_domain_photography_04.jpg" \
+            experiments/jpeg-lossless
+          rm -f experiments/jpeg-lossless/original.ppm experiments/jpeg-lossless/candidate.ppm
+
+      - name: Commit reproducible artifacts
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add experiments/jpeg-lossless/original.jpg \
+                  experiments/jpeg-lossless/candidate.jpegtran.jpg \
+                  experiments/jpeg-lossless/jpegtran-report.txt
+          if git diff --cached --quiet; then
+            echo "No artifact changes."
+          else
+            git commit -m "Add JPEG lossless Huffman optimization results"
+            git push
+          fi
