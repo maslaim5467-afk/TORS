@@ -1,0 +1,9 @@
+TORS image experiment 01
+source_url=https://commons.wikimedia.org/wiki/Special:Redirect/file/Public_domain_photography_04.jpg
+http_status=200
+downloaded_body_bytes=9747864
+original_file_bytes=9747864
+candidate_zlib_bytes=9737149
+exact_round_trip=PASS
+size_reduction_bytes=10715
+interpretation=offline_lossless_deflate_baseline_not_network_savings
