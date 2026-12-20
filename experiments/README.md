@@ -351,3 +351,24 @@ corpora.
 The C17 parser determines the actual SOF marker at runtime. We do not assume
 this file is baseline merely from its name or age. The report's
 `original_jpeg_frame_type` field is the evidence for its actual coding type.
+
+
+### Observed results (2026-12-20)
+
+| Input | Source frame type | Original bytes | Sequential bytes | Progressive bytes | Selected result |
+|---|---:|---:|---:|---:|---|
+| Public_domain_photography_04.jpg | SOF2 progressive | 9,747,864 | 10,256,527 | 9,747,864 | 0 bytes saved |
+| JPEG_example_JPG_RIP_100.jpg | SOF0 baseline | 83,261 | 83,261 | 82,826 | 435 bytes saved (about 0.52%) |
+
+All four candidate decodes matched the original decoded PPM byte stream exactly.
+For the progressive source, the progressive candidate was also byte-for-byte
+identical to the original. For the baseline sample, the progressive candidate
+changed the JPEG bitstream while preserving decoded pixels and reduced its size
+by 435 bytes.
+
+These two samples demonstrate that the result depends on the source's existing
+JPEG representation. They do not establish a general compression rate. The
+second image is only 313 × 234 pixels; a larger and more diverse corpus is
+required before drawing broader conclusions. Metadata marker equivalence is
+still unverified, and both runs generate candidates after downloading the
+original, so neither run measures actual network savings.
