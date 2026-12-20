@@ -9,6 +9,7 @@ option(TORS_BUILD_TESTS "Build TORS unit tests" ON)
 
 add_library(tors_core STATIC
     src/tors_core.c
+    src/tors_r12.c
 )
 target_include_directories(tors_core
     PUBLIC
@@ -34,4 +35,11 @@ if(TORS_BUILD_TESTS)
         $<$<C_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>
     )
     add_test(NAME tors-core-tests COMMAND tors-core-tests)
+
+    add_executable(tors-r12-tests tests/test_r12.c)
+    target_link_libraries(tors-r12-tests PRIVATE tors_core)
+    target_compile_options(tors-r12-tests PRIVATE
+        $<$<C_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>
+    )
+    add_test(NAME tors-r12-tests COMMAND tors-r12-tests)
 endif()
