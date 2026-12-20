@@ -13,6 +13,9 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
+      - name: Install native dependencies
+        run: sudo apt-get update && sudo apt-get install -y libcurl4-openssl-dev zlib1g-dev
+
       - name: Configure
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 
