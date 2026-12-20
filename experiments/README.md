@@ -191,3 +191,47 @@ A smaller encoded payload is not sufficient evidence by itself. An experiment
 must also prove that the receiver obtained the intended content (or met a
 predeclared lossy-quality threshold), and it must report transformation costs
 and failures. Negative results are valid research outcomes and must be retained.
+
+
+## Experiment 04 — reproducible JPEG download and lossless baseline
+
+### Source image
+
+- Wikimedia Commons file: [Public domain photography 04.jpg](https://commons.wikimedia.org/wiki/File:Public_domain_photography_04.jpg)
+- Original dimensions: 3016 × 4032.
+- Reported source size: 9.3 MB.
+- License: CC0 1.0, according to the source file page.
+- The source page and license must remain linked in any redistribution or experiment report.
+
+### C17 implementation
+
+- Program: `tools/tors_image_trial.c`
+- Executable: `tors-image-trial`
+- Dependencies: libcurl for HTTP(S) download and zlib for a lossless DEFLATE baseline.
+- Manual workflow: `.github/workflows/image-trial.yml`
+- Output directory: `experiments/test-images/`
+
+Run locally after installing libcurl and zlib development packages:
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel
+mkdir -p experiments/test-images
+./build/tors-image-trial "https://commons.wikimedia.org/wiki/Special:Redirect/file/Public_domain_photography_04.jpg" experiments/test-images
+```
+
+The program downloads the source image, saves the exact original bytes, creates a zlib-compressed candidate, decompresses that candidate, and checks byte-for-byte equality. The report records HTTP status, actual response-body bytes, original size, candidate size, and exact round-trip status.
+
+### Critical interpretation
+
+This first JPEG run is a **lossless compression baseline**, not a TORS-specific image codec and not proof of network savings. The candidate is created after the source download, so this run itself transfers the original image in full. JPEG is already compressed, and the zlib candidate may be larger than the original.
+
+The current TORS-R12 predictor is designed for unpacked 12-bit Bayer samples and must not be applied to JPEG bytes. A JPEG-specific TORS method must be separately designed and validated before it can be compared. To demonstrate actual transfer savings, the candidate representation must be generated before delivery and then downloaded as the selected representation from a cooperating origin or test server.
+
+### Expected artifacts
+
+- `original.jpg` — downloaded source image.
+- `candidate.zlib` — lossless DEFLATE stream of the original file bytes.
+- `report.txt` — measurements and exact round-trip result.
+
+The workflow can be started manually from the repository's Actions tab. It commits generated artifacts to this directory. The test intentionally retains a negative result if the candidate is larger.
