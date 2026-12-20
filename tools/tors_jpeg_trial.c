@@ -91,6 +91,78 @@ static int copy_file(const char *src, const char *dst) {
     return ok;
 }
 
+
+/* Extract APP0-APP15 and COM segments in order, including markers between scans. */
+static int extract_metadata_segments(const char *jpeg_path, const char *out_path) {
+    FILE *in = fopen(jpeg_path, "rb");
+    FILE *out = NULL;
+    int a, b, marker, pending = -1, found_eoi = 0;
+    unsigned int length, i;
+    int ok = 0;
+    if (in == NULL) return 0;
+    out = fopen(out_path, "wb");
+    if (out == NULL) { fclose(in); return 0; }
+    if (fgetc(in) != 0xff || fgetc(in) != 0xd8) goto done;
+    for (;;) {
+        if (pending >= 0) {
+            marker = pending;
+            pending = -1;
+        } else {
+            a = fgetc(in);
+            if (a == EOF || a != 0xff) goto done;
+            do { marker = fgetc(in); } while (marker == 0xff);
+            if (marker == EOF || marker == 0x00) goto done;
+        }
+        if (marker == 0xd9) { found_eoi = 1; break; }
+        if (marker == 0xd8) goto done;
+        if (marker == 0x01 || (marker >= 0xd0 && marker <= 0xd7)) continue;
+        a = fgetc(in);
+        b = fgetc(in);
+        if (a == EOF || b == EOF) goto done;
+        length = ((unsigned int)a << 8) | (unsigned int)b;
+        if (length < 2U) goto done;
+        if ((marker >= 0xe0 && marker <= 0xef) || marker == 0xfe) {
+            if (fputc(0xff, out) == EOF || fputc(marker, out) == EOF ||
+                fputc(a, out) == EOF || fputc(b, out) == EOF) goto done;
+            for (i = 2U; i < length; ++i) {
+                int value = fgetc(in);
+                if (value == EOF || fputc(value, out) == EOF) goto done;
+            }
+        } else {
+            for (i = 2U; i < length; ++i) if (fgetc(in) == EOF) goto done;
+        }
+        if (marker == 0xda) {
+            for (;;) {
+                a = fgetc(in);
+                if (a == EOF) goto done;
+                if (a != 0xff) continue;
+                b = fgetc(in);
+                if (b == EOF) goto done;
+                while (b == 0xff) {
+                    b = fgetc(in);
+                    if (b == EOF) goto done;
+                }
+                if (b == 0x00 || (b >= 0xd0 && b <= 0xd7)) continue;
+                pending = b;
+                break;
+            }
+        }
+    }
+    ok = found_eoi && !ferror(in) && !ferror(out);
+done:
+    if (fclose(in) != 0) ok = 0;
+    if (fclose(out) != 0) ok = 0;
+    return ok;
+}
+
+/* 1 = exact match, 0 = mismatch, -1 = parser or I/O failure. */
+static int jpeg_metadata_equal(const char *a, const char *b,
+                               const char *meta_a, const char *meta_b) {
+    if (!extract_metadata_segments(a, meta_a) ||
+        !extract_metadata_segments(b, meta_b)) return -1;
+    return files_equal(meta_a, meta_b) ? 1 : 0;
+}
+
 /* Read the first JPEG Start Of Frame marker and its basic image geometry. */
 static int jpeg_sof_info(const char *path, unsigned int *width,
                          unsigned int *height, unsigned int *components) {
@@ -163,13 +235,14 @@ static const char *sof_name(int marker) {
 int main(int argc, char **argv) {
     char original[1024], sequential[1024], progressive[1024], best[1024];
     char original_ppm[1024], sequential_ppm[1024], progressive_ppm[1024];
+    char original_meta[1024], sequential_meta[1024], progressive_meta[1024];
     char command[8192], report_path[1024];
     CURL *curl = NULL;
     CURLcode cc;
     long status = 0L;
     download_state state;
     unsigned long long original_bytes, sequential_bytes, progressive_bytes;
-    int seq_equal, prog_equal, seq_identical, prog_identical, sof;
+    int seq_equal, prog_equal, seq_identical, prog_identical, seq_meta, prog_meta, sof;
     const char *best_method = "none";
     unsigned long long best_bytes = 0ULL;
     unsigned int image_width = 0U, image_height = 0U, image_components = 0U;
@@ -187,6 +260,9 @@ int main(int argc, char **argv) {
         snprintf(original_ppm, sizeof(original_ppm), "%s/original.ppm", argv[2]) >= (int)sizeof(original_ppm) ||
         snprintf(sequential_ppm, sizeof(sequential_ppm), "%s/sequential.ppm", argv[2]) >= (int)sizeof(sequential_ppm) ||
         snprintf(progressive_ppm, sizeof(progressive_ppm), "%s/progressive.ppm", argv[2]) >= (int)sizeof(progressive_ppm) ||
+        snprintf(original_meta, sizeof(original_meta), "%s/original.metadata.bin", argv[2]) >= (int)sizeof(original_meta) ||
+        snprintf(sequential_meta, sizeof(sequential_meta), "%s/sequential.metadata.bin", argv[2]) >= (int)sizeof(sequential_meta) ||
+        snprintf(progressive_meta, sizeof(progressive_meta), "%s/progressive.metadata.bin", argv[2]) >= (int)sizeof(progressive_meta) ||
         snprintf(report_path, sizeof(report_path), "%s/jpegtran-report.txt", argv[2]) >= (int)sizeof(report_path)) {
         fprintf(stderr, "Output path is too long.\n");
         return EXIT_FAILURE;
@@ -247,8 +323,14 @@ int main(int argc, char **argv) {
     seq_identical = files_equal(original, sequential);
     prog_identical = files_equal(original, progressive);
     sof = jpeg_sof_info(original, &image_width, &image_height, &image_components);
+    seq_meta = jpeg_metadata_equal(original, sequential, original_meta, sequential_meta);
+    prog_meta = jpeg_metadata_equal(original, progressive, original_meta, progressive_meta);
+    if (seq_meta < 0 || prog_meta < 0) {
+        fprintf(stderr, "JPEG metadata marker audit could not parse one or more files.\\n");
+        return EXIT_FAILURE;
+    }
 
-    if (seq_equal && sequential_bytes < original_bytes) {
+    if (seq_equal && seq_meta == 1 && sequential_bytes < original_bytes) {
         best_method = "sequential_optimize";
         best_bytes = sequential_bytes;
         if (!copy_file(sequential, best)) {
@@ -256,7 +338,7 @@ int main(int argc, char **argv) {
             return EXIT_FAILURE;
         }
     }
-    if (prog_equal && progressive_bytes < (best_method[0] == 'n' ? original_bytes : best_bytes)) {
+    if (prog_equal && prog_meta == 1 && progressive_bytes < (best_method[0] == 'n' ? original_bytes : best_bytes)) {
         best_method = "progressive_optimize";
         best_bytes = progressive_bytes;
         if (!copy_file(progressive, best)) {
@@ -265,15 +347,9 @@ int main(int argc, char **argv) {
         }
     }
     if (best_method[0] == 'n') {
-        if (seq_equal && sequential_bytes <= original_bytes) {
-            best_method = "sequential_optimize_no_reduction";
-            best_bytes = sequential_bytes;
-            if (!copy_file(sequential, best)) return EXIT_FAILURE;
-        } else if (prog_equal) {
-            best_method = "progressive_optimize_no_reduction";
-            best_bytes = progressive_bytes;
-            if (!copy_file(progressive, best)) return EXIT_FAILURE;
-        }
+        best_method = "original_fallback_no_valid_smaller_candidate";
+        best_bytes = original_bytes;
+        if (!copy_file(original, best)) return EXIT_FAILURE;
     }
 
     report = fopen(report_path, "w");
