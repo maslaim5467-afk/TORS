@@ -9,7 +9,6 @@ option(TORS_BUILD_TESTS "Build TORS unit tests" ON)
 
 find_package(CURL REQUIRED)
 find_package(ZLIB REQUIRED)
-find_package(JPEG REQUIRED)
 
 add_library(tors_core STATIC
     src/tors_core.c
