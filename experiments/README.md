@@ -254,8 +254,8 @@ codec.
   `jpegtran -copy all -optimize` from libjpeg-turbo.
 - Decode both files with the same `djpeg -pnm` implementation and compare the
   resulting PPM byte streams exactly.
-- Preserve JPEG extra markers using `-copy all`; metadata preservation still
-  needs a dedicated marker-by-marker audit.
+- Preserve JPEG extra markers using `-copy all`; the later Experiment 07
+  adds a byte-for-byte APP0-APP15/COM segment audit.
 - Keep the candidate even when it is larger; the report records negative savings.
 
 ### Run
@@ -321,8 +321,8 @@ reports the negative or zero reduction.
   original under the same decoder.
 - A compression win exists only if the selected candidate is strictly smaller
   than the original JPEG.
-- Metadata copying is requested with `-copy all`, but marker-by-marker
-  metadata equivalence is not yet verified.
+- Metadata copying is requested with `-copy all`; see Experiment 07 for the
+  APP0-APP15/COM marker audit and its explicitly limited scope.
 - This is still an offline benchmark: candidates are created after downloading
   the original, so the experiment itself does not reduce network transfer.
 - The method is a comparison of established libjpeg-turbo functionality, not a
@@ -369,9 +369,10 @@ by 435 bytes.
 These two samples demonstrate that the result depends on the source's existing
 JPEG representation. They do not establish a general compression rate. The
 second image is only 313 × 234 pixels; a larger and more diverse corpus is
-required before drawing broader conclusions. Metadata marker equivalence is
-still unverified, and both runs generate candidates after downloading the
-original, so neither run measures actual network savings.
+required before drawing broader conclusions. The initial Experiment 06 reports predate the completed marker-audit
+implementation; rerun results are recorded separately after the corrected
+driver completes. Both runs generate candidates after downloading the original,
+so neither run measures actual network savings.
 
 ## Experiment 07 — JPEG metadata marker audit
 
@@ -411,8 +412,10 @@ negative saving is not reported as a compression win.
 
 ### Current implementation status
 
-The C17 implementation has been committed and the GitHub Actions JPEG workflow
-has been triggered. Its run must complete before recording measured metadata
-results. The parser's audit scope is deliberately explicit: APPn/COM segment
+The C17 implementation now reports separate sequential/progressive metadata
+match results and removes temporary audit streams after comparison. The first
+workflow run completed before the report fields were corrected, so its reports
+cannot be used as evidence for metadata preservation. A fresh successful run
+of the corrected driver is required before recording measured metadata results. The parser's audit scope is deliberately explicit: APPn/COM segment
 identity and ordering are checked, but this is not yet a full semantic audit of
 EXIF, ICC, XMP, IPTC, thumbnails, or every vendor-specific metadata convention.
