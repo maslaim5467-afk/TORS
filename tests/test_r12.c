@@ -5,7 +5,7 @@
 
 #define CHECK(condition) do { \
     if (!(condition)) { \
-        fprintf(stderr, "FAIL: %s:%d: %s\\n", __FILE__, __LINE__, #condition); \
+        fprintf(stderr, "FAIL: %s:%d: %s\n", __FILE__, __LINE__, #condition); \
         failures++; \
     } \
 } while (0)
@@ -57,7 +57,7 @@ int main(void) {
     test_rejects_truncated_stream();
 
     if (failures != 0) {
-        fprintf(stderr, "%d TORS-R12 test(s) failed.\\n", failures);
+        fprintf(stderr, "%d TORS-R12 test(s) failed.\n", failures);
         return EXIT_FAILURE;
     }
     puts("All TORS-R12 tests passed.");
