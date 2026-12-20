@@ -13,11 +13,29 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
+      - name: Cache apt package archives
+        uses: actions/cache@v4
+        with:
+          path: /var/cache/apt/archives
+          key: ${{ runner.os }}-apt-native-v1
+          restore-keys: |
+            ${{ runner.os }}-apt-native-
+
       - name: Install native dependencies
-        run: sudo apt-get update && sudo apt-get install -y libcurl4-openssl-dev zlib1g-dev libjpeg-turbo-progs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ccache libcurl4-openssl-dev zlib1g-dev libjpeg-turbo-progs
+
+      - name: Cache compiler outputs
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ${{ runner.os }}-ccache-${{ hashFiles('**/*.c', '**/*.h', 'CMakeLists.txt') }}
+          restore-keys: |
+            ${{ runner.os }}-ccache-
 
       - name: Configure
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER_LAUNCHER=ccache
 
       - name: Build
         run: cmake --build build --parallel
