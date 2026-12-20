@@ -13,6 +13,7 @@ find_package(ZLIB REQUIRED)
 add_library(tors_core STATIC
     src/tors_core.c
     src/tors_r12.c
+    src/tors_jp.c
 )
 target_include_directories(tors_core
     PUBLIC
@@ -59,4 +60,11 @@ if(TORS_BUILD_TESTS)
         $<$<C_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>
     )
     add_test(NAME tors-r12-tests COMMAND tors-r12-tests)
+
+    add_executable(tors-jp-tests tests/test_jp.c)
+    target_link_libraries(tors-jp-tests PRIVATE tors_core)
+    target_compile_options(tors-jp-tests PRIVATE
+        $<$<C_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>
+    )
+    add_test(NAME tors-jp-tests COMMAND tors-jp-tests)
 endif()
