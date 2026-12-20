@@ -6,10 +6,13 @@ on:
     branches: [main]
     paths:
       - "tools/tors_jpeg_trial.c"
-      - ".github/workflows/jpeg-trial.yml"
 
 permissions:
   contents: write
+
+concurrency:
+  group: tors-jpeg-trial-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   jpeg-trial:
@@ -72,5 +75,6 @@ jobs:
             echo "No artifact changes."
           else
             git commit -m "Record sequential and progressive JPEG candidates"
+            git pull --rebase origin main
             git push
           fi
