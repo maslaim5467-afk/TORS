@@ -156,7 +156,7 @@ int main(int argc, char **argv) {
     long status = 0L;
     download_state state;
     unsigned long long original_bytes, sequential_bytes, progressive_bytes;
-    int seq_equal, prog_equal, sof;
+    int seq_equal, prog_equal, seq_identical, prog_identical, sof;
     const char *best_method = "none";
     unsigned long long best_bytes = 0ULL;
     FILE *report;
@@ -230,6 +230,8 @@ int main(int argc, char **argv) {
     }
     seq_equal = files_equal(original_ppm, sequential_ppm);
     prog_equal = files_equal(original_ppm, progressive_ppm);
+    seq_identical = files_equal(original, sequential);
+    prog_identical = files_equal(original, progressive);
     sof = jpeg_sof_marker(original);
 
     if (seq_equal && sequential_bytes < original_bytes) {
