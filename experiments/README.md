@@ -49,6 +49,63 @@ Record request/response header bytes where measurable, resource-body bytes
 duration, and fallback behavior. Distinguish application-level counts from
 transport/interface counters.
 
+## Experiment 02 — TORS-R12 exact reversible RAW predictor
+
+### Target sample
+
+- Repository: `imageio/test_images`
+- File: `IMG_0001__frame.raw`
+- Git blob metadata size: **16,137,600 bytes**.
+- Companion metadata describes a 3280 × 3280, 12-bit, big-endian packed
+  Bayer/light-field RAW sample.
+- The metadata-derived sample count is 10,758,400 and the packed 12-bit size
+  computes to 16,137,600 bytes. The binary payload has not yet been downloaded
+  and independently inspected, so the exact packing convention still requires
+  verification against the actual bytes.
+
+### Success criterion
+
+The decoder must reconstruct every original 12-bit sensor sample exactly.
+For the eventual packed-file round trip, the reconstructed original byte stream
+must also match the source byte-for-byte (and SHA-256 must match). No pixel
+values, bit depth, sample order, or source bytes may be altered. Metadata
+preservation is not part of this first transform yet; the initial target is the
+RAW sample payload only, with metadata handled separately and explicitly later.
+
+### First implementation — prototype status
+
+The initial C17 prototype is available in:
+
+- `include/tors/tors_r12.h`
+- `src/tors_r12.c`
+- `tests/test_r12.c`
+
+It accepts unpacked 12-bit samples (one `uint16_t` per pixel), applies a
+reversible median edge predictor using same-Bayer-parity neighbors at offsets
+of two pixels, maps signed residuals with ZigZag, and emits unsigned varints.
+The decoder reconstructs samples in raster order.
+
+This is currently a **predictor/residual transform**, not a complete file
+container and not yet a proven compressor. It does not yet parse the source
+packed-RAW byte layout, preserve the companion metadata, or include an entropy
+coder. The next steps are to verify the actual packing, add safe unpack/pack
+routines, run on the real sample, and compare the transform plus suitable
+entropy coders against direct Zstandard and zlib baselines.
+
+### Required measurements
+
+For each candidate, record original payload bytes, transformed bytes, final
+compressed bytes, encode/decode time, peak memory, and exact round-trip result.
+A candidate is a compression success only if its final transmitted
+representation is smaller than the original. Exact reconstruction with no size
+reduction is a correctness success but not a compression success.
+
+### Current prototype test
+
+The synthetic unit test checks exact sample round-trip, rejects samples above
+4095, and rejects a truncated residual stream. It does not constitute a result
+on the 15.39 MiB target image.
+
 ## Image optimization research — exact lossless target
 
 ### Research goal
@@ -86,7 +143,7 @@ sufficient to claim losslessness.
   the bytes cross that connection (for example, by an integrated client and
   cooperating origin/server).
 
-## Experiment 02 — localhost transfer baseline
+## Experiment 03 — localhost transfer baseline
 
 ### Purpose
 
