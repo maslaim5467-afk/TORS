@@ -1,0 +1,45 @@
+name: TORS image transfer experiment
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  image-trial:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+
+      - name: Install native dependencies
+        run: sudo apt-get update && sudo apt-get install -y libcurl4-openssl-dev zlib1g-dev
+
+      - name: Configure and build C17 tools
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --parallel
+
+      - name: Download image and create lossless candidate
+        run: |
+          mkdir -p experiments/test-images
+          ./build/tors-image-trial \
+            "https://commons.wikimedia.org/wiki/Special:Redirect/file/Public_domain_photography_04.jpg" \
+            experiments/test-images
+
+      - name: Commit reproducible test artifacts
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add experiments/test-images/original.jpg \
+                  experiments/test-images/candidate.zlib \
+                  experiments/test-images/report.txt
+          if git diff --cached --quiet; then
+            echo "No artifact changes to commit."
+          else
+            git commit -m "Add generated TORS image experiment artifacts"
+            git push
+          fi
