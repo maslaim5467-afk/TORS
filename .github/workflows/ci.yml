@@ -14,7 +14,8 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Prepare apt archive cache
-        run: mkdir -p "$HOME/.cache/apt/archives/partial"
+        run: |
+          mkdir -p "$HOME/.cache/apt/archives/partial"
           chmod -R a+rwX "$HOME/.cache/apt/archives"
 
       - name: Cache apt package archives
