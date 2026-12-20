@@ -1,7 +1,12 @@
-name: TORS JPEG lossless optimization experiment
+name: TORS JPEG lossless representation experiment
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "tools/tors_jpeg_trial.c"
+      - ".github/workflows/jpeg-trial.yml"
 
 permissions:
   contents: write
@@ -44,24 +49,26 @@ jobs:
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER_LAUNCHER=ccache
           cmake --build build --parallel
 
-      - name: Run JPEG lossless optimization trial
+      - name: Run JPEG representation trial
         run: |
           mkdir -p experiments/jpeg-lossless
           ./build/tors-jpeg-trial \
             "https://commons.wikimedia.org/wiki/Special:Redirect/file/Public_domain_photography_04.jpg" \
             experiments/jpeg-lossless
-          rm -f experiments/jpeg-lossless/original.ppm experiments/jpeg-lossless/candidate.ppm
+          rm -f experiments/jpeg-lossless/*.ppm
 
       - name: Commit reproducible artifacts
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add experiments/jpeg-lossless/original.jpg \
+                  experiments/jpeg-lossless/candidate.sequential.jpg \
+                  experiments/jpeg-lossless/candidate.progressive.jpg \
                   experiments/jpeg-lossless/candidate.jpegtran.jpg \
                   experiments/jpeg-lossless/jpegtran-report.txt
           if git diff --cached --quiet; then
             echo "No artifact changes."
           else
-            git commit -m "Add JPEG lossless Huffman optimization results"
+            git commit -m "Record sequential and progressive JPEG candidates"
             git push
           fi
