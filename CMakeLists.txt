@@ -1,0 +1,37 @@
+cmake_minimum_required(VERSION 3.16)
+project(TORS VERSION 0.1.0 LANGUAGES C)
+
+set(CMAKE_C_STANDARD 17)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_C_EXTENSIONS OFF)
+
+option(TORS_BUILD_TESTS "Build TORS unit tests" ON)
+
+add_library(tors_core STATIC
+    src/tors_core.c
+)
+target_include_directories(tors_core
+    PUBLIC
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+)
+target_compile_options(tors_core PRIVATE
+    $<$<C_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>
+)
+
+add_executable(tors-lab
+    tools/tors_lab.c
+)
+target_link_libraries(tors-lab PRIVATE tors_core)
+target_compile_options(tors-lab PRIVATE
+    $<$<C_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>
+)
+
+if(TORS_BUILD_TESTS)
+    enable_testing()
+    add_executable(tors-core-tests tests/test_core.c)
+    target_link_libraries(tors-core-tests PRIVATE tors_core)
+    target_compile_options(tors-core-tests PRIVATE
+        $<$<C_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>
+    )
+    add_test(NAME tors-core-tests COMMAND tors-core-tests)
+endif()
