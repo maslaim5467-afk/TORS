@@ -91,10 +91,11 @@ static int copy_file(const char *src, const char *dst) {
     return ok;
 }
 
-/* Return the first JPEG Start Of Frame marker found before the first scan. */
-static int jpeg_sof_marker(const char *path) {
+/* Read the first JPEG Start Of Frame marker and its basic image geometry. */
+static int jpeg_sof_info(const char *path, unsigned int *width,
+                         unsigned int *height, unsigned int *components) {
     FILE *f = fopen(path, "rb");
-    int a, marker, hi, lo;
+    int a, marker, hi, lo, precision, h_hi, h_lo, w_hi, w_lo, count;
     unsigned int length;
     if (f == NULL) return -1;
     if (fgetc(f) != 0xff || fgetc(f) != 0xd8) {
@@ -119,6 +120,18 @@ static int jpeg_sof_marker(const char *path) {
             (marker >= 0xc5 && marker <= 0xc7) ||
             (marker >= 0xc9 && marker <= 0xcb) ||
             (marker >= 0xcd && marker <= 0xcf)) {
+            if (length < 8U) break;
+            precision = fgetc(f);
+            h_hi = fgetc(f);
+            h_lo = fgetc(f);
+            w_hi = fgetc(f);
+            w_lo = fgetc(f);
+            count = fgetc(f);
+            if (precision == EOF || h_hi == EOF || h_lo == EOF ||
+                w_hi == EOF || w_lo == EOF || count == EOF) break;
+            *height = ((unsigned int)h_hi << 8) | (unsigned int)h_lo;
+            *width = ((unsigned int)w_hi << 8) | (unsigned int)w_lo;
+            *components = (unsigned int)count;
             fclose(f);
             return marker;
         }
@@ -159,6 +172,7 @@ int main(int argc, char **argv) {
     int seq_equal, prog_equal, seq_identical, prog_identical, sof;
     const char *best_method = "none";
     unsigned long long best_bytes = 0ULL;
+    unsigned int image_width = 0U, image_height = 0U, image_components = 0U;
     FILE *report;
     int rc = EXIT_FAILURE;
 
@@ -232,7 +246,7 @@ int main(int argc, char **argv) {
     prog_equal = files_equal(original_ppm, progressive_ppm);
     seq_identical = files_equal(original, sequential);
     prog_identical = files_equal(original, progressive);
-    sof = jpeg_sof_marker(original);
+    sof = jpeg_sof_info(original, &image_width, &image_height, &image_components);
 
     if (seq_equal && sequential_bytes < original_bytes) {
         best_method = "sequential_optimize";
@@ -274,6 +288,9 @@ int main(int argc, char **argv) {
     fprintf(report, "original_jpeg_bytes=%llu\n", original_bytes);
     fprintf(report, "original_sof_marker=0x%02X\n", sof < 0 ? 0 : sof);
     fprintf(report, "original_jpeg_frame_type=%s\n", sof_name(sof));
+    fprintf(report, "image_width=%u\n", image_width);
+    fprintf(report, "image_height=%u\n", image_height);
+    fprintf(report, "component_count=%u\n", image_components);
     fprintf(report, "sequential_candidate_bytes=%llu\n", sequential_bytes);
     fprintf(report, "sequential_decoded_pixel_exact_match=%s\n", seq_equal ? "PASS" : "FAIL");
     fprintf(report, "sequential_jpeg_bitstream_identical_to_original=%s\n", seq_identical ? "YES" : "NO");
@@ -291,7 +308,8 @@ int main(int argc, char **argv) {
     fclose(report);
 
     printf("Downloaded: %llu bytes (HTTP %ld)\n", state.bytes, status);
-    printf("Original JPEG: %llu bytes (%s)\n", original_bytes, sof_name(sof));
+    printf("Original JPEG: %llu bytes (%s, %u x %u, %u components)\n",
+        original_bytes, sof_name(sof), image_width, image_height, image_components);
     printf("Sequential candidate: %llu bytes; pixel equality: %s; bitstream identical: %s\n",
         sequential_bytes, seq_equal ? "PASS" : "FAIL", seq_identical ? "YES" : "NO");
     printf("Progressive candidate: %llu bytes; pixel equality: %s; bitstream identical: %s\n",
