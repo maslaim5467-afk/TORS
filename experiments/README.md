@@ -419,3 +419,55 @@ cannot be used as evidence for metadata preservation. A fresh successful run
 of the corrected driver is required before recording measured metadata results. The parser's audit scope is deliberately explicit: APPn/COM segment
 identity and ordering are checked, but this is not yet a full semantic audit of
 EXIF, ICC, XMP, IPTC, thumbnails, or every vendor-specific metadata convention.
+
+
+## Experiment 08 — TORS-JP v0.1 container envelope
+
+### Purpose
+
+Introduce a small, versioned C17 container that carries an opaque metadata
+section separately from an exact JPEG payload. Version 0.1 is deliberately an
+envelope and correctness prototype, not a JPEG optimizer or a compression
+format.
+
+### Binary layout
+
+All integer fields are unsigned little-endian values.
+
+| Offset | Width | Field |
+|---:|---:|---|
+| 0 | 8 bytes | Magic: `TORSJP01` |
+| 8 | 2 bytes | Version: 1 |
+| 10 | 2 bytes | Flags: 0 (reserved; nonzero rejected) |
+| 12 | 8 bytes | Metadata section length |
+| 20 | 8 bytes | JPEG payload length |
+| 28 | variable | Metadata bytes, followed by exact JPEG bytes |
+
+The total container size must equal 28 + metadata length + JPEG length. Extra
+trailing bytes, truncated sections, unsupported versions, unknown flags, and
+invalid magic are rejected.
+
+### C17 implementation
+
+- Public API: `include/tors/tors_jp.h`
+- Implementation: `src/tors_jp.c`
+- Tests: `tests/test_jp.c`
+- The module is part of `tors_core` and the test is registered with CTest.
+
+The packer copies the caller-provided metadata bytes and JPEG bytes without
+rewriting either section. The unpacker returns both sections byte-for-byte.
+The API uses caller-owned buffers and does not allocate memory internally.
+
+### Scope and limitations
+
+The metadata section is currently opaque; v0.1 does not parse EXIF, ICC, XMP,
+IPTC, or JPEG APP/COM markers, and it does not remove metadata from the JPEG
+payload. The original JPEG is retained intact inside the payload. This choice
+makes exact JPEG reconstruction testable before introducing a JPEG-aware
+splitter and reinsertion map.
+
+The envelope adds 28 bytes plus the supplied metadata length. It is therefore
+not a compression success and is not expected to reduce transfer size. No
+network savings are claimed. Later versions may define typed metadata records,
+integrity checks, and a JPEG marker extraction/reconstruction layer, each with
+independent tests and exact round-trip validation.
