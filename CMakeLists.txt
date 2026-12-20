@@ -9,6 +9,7 @@ option(TORS_BUILD_TESTS "Build TORS unit tests" ON)
 
 find_package(CURL REQUIRED)
 find_package(ZLIB REQUIRED)
+find_package(JPEG REQUIRED)
 
 add_library(tors_core STATIC
     src/tors_core.c
@@ -35,6 +36,12 @@ target_compile_options(tors-image-trial PRIVATE
     $<$<C_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>
 )
 target_compile_options(tors-lab PRIVATE
+    $<$<C_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>
+)
+
+add_executable(tors-jpeg-trial tools/tors_jpeg_trial.c)
+target_link_libraries(tors-jpeg-trial PRIVATE CURL::libcurl)
+target_compile_options(tors-jpeg-trial PRIVATE
     $<$<C_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>
 )
 
