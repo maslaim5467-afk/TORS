@@ -14,6 +14,7 @@ add_library(tors_core STATIC
     src/tors_core.c
     src/tors_r12.c
     src/tors_jp.c
+    src/tors_jp_jpeg.c
 )
 target_include_directories(tors_core
     PUBLIC
@@ -67,4 +68,11 @@ if(TORS_BUILD_TESTS)
         $<$<C_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>
     )
     add_test(NAME tors-jp-tests COMMAND tors-jp-tests)
+
+    add_executable(tors-jp-jpeg-tests tests/test_jp_jpeg.c)
+    target_link_libraries(tors-jp-jpeg-tests PRIVATE tors_core)
+    target_compile_options(tors-jp-jpeg-tests PRIVATE
+        $<$<C_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>
+    )
+    add_test(NAME tors-jp-jpeg-tests COMMAND tors-jp-jpeg-tests)
 endif()
