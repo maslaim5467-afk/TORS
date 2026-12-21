@@ -12,10 +12,35 @@ static uint32_t read_be32(const uint8_t *p) {
         ((uint32_t)p[2] << 8) | (uint32_t)p[3];
 }
 
+static int valid_chunk_type(const uint8_t *type) {
+    unsigned int i;
+    for (i = 0U; i < 4U; ++i) {
+        if (!((type[i] >= (uint8_t)'A' && type[i] <= (uint8_t)'Z') ||
+              (type[i] >= (uint8_t)'a' && type[i] <= (uint8_t)'z')))
+            return 0;
+    }
+    /* The reserved bit in the third chunk-type byte must be zero. */
+    return (type[2] & 0x20U) == 0U;
+}
+
+static int valid_bit_depth(uint8_t color_type, uint8_t bit_depth) {
+    switch (color_type) {
+    case 0U: return bit_depth == 1U || bit_depth == 2U ||
+        bit_depth == 4U || bit_depth == 8U || bit_depth == 16U;
+    case 2U: return bit_depth == 8U || bit_depth == 16U;
+    case 3U: return bit_depth == 1U || bit_depth == 2U ||
+        bit_depth == 4U || bit_depth == 8U;
+    case 4U: return bit_depth == 8U || bit_depth == 16U;
+    case 6U: return bit_depth == 8U || bit_depth == 16U;
+    default: return 0;
+    }
+}
+
 tors_png_status tors_png_inspect(const uint8_t *data, size_t size,
     tors_png_report *report) {
     size_t offset = 8U;
     int seen_ihdr = 0;
+    int seen_plte = 0;
     int seen_idat = 0;
     int ended_idat = 0;
     int seen_iend = 0;
@@ -37,6 +62,8 @@ tors_png_status tors_png_inspect(const uint8_t *data, size_t size,
         if (size - offset < 12U) return TORS_PNG_TRUNCATED;
         length = read_be32(data + offset);
         type = data + offset + 4U;
+        if (length > 0x7fffffffU) return TORS_PNG_BAD_CHUNK_ORDER;
+        if (!valid_chunk_type(type)) return TORS_PNG_BAD_CHUNK_ORDER;
         if ((uint64_t)length + 12U > (uint64_t)(size - offset))
             return TORS_PNG_TRUNCATED;
         chunk_total = (size_t)length + 12U;
@@ -57,6 +84,9 @@ tors_png_status tors_png_inspect(const uint8_t *data, size_t size,
             report->filter_method = payload[11];
             report->interlace_method = payload[12];
             if (report->width == 0U || report->height == 0U ||
+                report->width > 0x7fffffffU ||
+                report->height > 0x7fffffffU ||
+                !valid_bit_depth(report->color_type, report->bit_depth) ||
                 report->compression_method != 0U ||
                 report->filter_method != 0U ||
                 report->interlace_method > 1U)
@@ -66,13 +96,34 @@ tors_png_status tors_png_inspect(const uint8_t *data, size_t size,
             return TORS_PNG_BAD_CHUNK_ORDER;
         }
 
+        if (memcmp(type, "PLTE", 4U) == 0) {
+            if (seen_plte || seen_idat || length == 0U ||
+                length > 768U || (length % 3U) != 0U ||
+                report->color_type == 0U || report->color_type == 4U)
+                return TORS_PNG_BAD_CHUNK_ORDER;
+            if (report->color_type == 3U &&
+                length / 3U > (1U << report->bit_depth))
+                return TORS_PNG_BAD_CHUNK_ORDER;
+            seen_plte = 1;
+        }
+
         if (memcmp(type, "IDAT", 4U) == 0) {
             if (ended_idat) return TORS_PNG_BAD_CHUNK_ORDER;
+            if (report->color_type == 3U && !seen_plte)
+                return TORS_PNG_BAD_CHUNK_ORDER;
             seen_idat = 1;
             report->idat_payload_bytes += length;
         } else if (seen_idat && memcmp(type, "IEND", 4U) != 0) {
             ended_idat = 1;
         }
+
+        /* Unknown critical chunks cannot safely be skipped by this inspector. */
+        if ((type[0] & 0x20U) == 0U &&
+            memcmp(type, "IHDR", 4U) != 0 &&
+            memcmp(type, "PLTE", 4U) != 0 &&
+            memcmp(type, "IDAT", 4U) != 0 &&
+            memcmp(type, "IEND", 4U) != 0)
+            return TORS_PNG_BAD_CHUNK_ORDER;
 
         if (memcmp(type, "IEND", 4U) == 0) {
             if (length != 0U || !seen_idat) return TORS_PNG_BAD_CHUNK_ORDER;
