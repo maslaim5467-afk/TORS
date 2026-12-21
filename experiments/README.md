@@ -1289,3 +1289,10 @@ This remains a pixel-conversion API, not a byte-exact PNG round-trip or a PNG
 compression codec. Real-file independent comparison is currently scoped to
 one 16-bit grayscale sample; no compression ratio or network saving is
 claimed.
+
+
+### RGBA16 experiment record
+
+The sample-scoped independent comparison and CI evidence for the 16-bit
+precision-preserving pixel conversion are documented in
+[RGBA16 PNG Suite experiment 001](formats/png/decoder/rgba16-pngsuite-001.md).
