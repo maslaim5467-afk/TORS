@@ -4,10 +4,26 @@
 #include <string.h>
 #include <zlib.h>
 
+typedef struct png_decode_pass {
+    uint32_t x_start;
+    uint32_t y_start;
+    uint32_t x_step;
+    uint32_t y_step;
+    uint32_t width;
+    uint32_t height;
+    size_t row_bytes;
+} png_decode_pass;
+
+static const uint32_t adam7_x_start[7] = {0U, 4U, 0U, 2U, 0U, 1U, 0U};
+static const uint32_t adam7_y_start[7] = {0U, 0U, 4U, 0U, 2U, 0U, 1U};
+static const uint32_t adam7_x_step[7] = {8U, 8U, 4U, 4U, 2U, 2U, 1U};
+static const uint32_t adam7_y_step[7] = {8U, 8U, 8U, 4U, 4U, 2U, 2U};
+
 static uint32_t read_be32_decode(const uint8_t *p) {
     return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) |
         ((uint32_t)p[2] << 8) | (uint32_t)p[3];
 }
+
 static unsigned int png_channels(uint8_t type) {
     switch (type) {
     case 0U: return 1U;
@@ -18,6 +34,7 @@ static unsigned int png_channels(uint8_t type) {
     default: return 0U;
     }
 }
+
 static uint8_t paeth(uint8_t a, uint8_t b, uint8_t c) {
     int p = (int)a + (int)b - (int)c;
     int pa = p - (int)a, pb = p - (int)b, pc = p - (int)c;
@@ -28,6 +45,7 @@ static uint8_t paeth(uint8_t a, uint8_t b, uint8_t c) {
     if (pb <= pc) return b;
     return c;
 }
+
 static int unfilter_row(uint8_t filter, const uint8_t *src, uint8_t *dst,
     const uint8_t *prev, size_t n, size_t bpp) {
     size_t i;
@@ -49,39 +67,150 @@ static int unfilter_row(uint8_t filter, const uint8_t *src, uint8_t *dst,
     return 1;
 }
 
+static int calculate_row_bytes(uint32_t width, unsigned int channels,
+    uint8_t bit_depth, size_t *row_bytes) {
+    uint64_t bits = (uint64_t)width * channels * bit_depth;
+    uint64_t bytes = (bits + 7U) / 8U;
+    if (bytes > (uint64_t)SIZE_MAX) return 0;
+    *row_bytes = (size_t)bytes;
+    return 1;
+}
+
+static uint32_t pass_extent(uint32_t extent, uint32_t start,
+    uint32_t step) {
+    uint64_t remaining;
+    if (extent <= start) return 0U;
+    remaining = (uint64_t)extent - start;
+    return (uint32_t)((remaining + step - 1U) / step);
+}
+
+/* Scatter one reconstructed pass row into the final non-interlaced layout. */
+static int scatter_pass_row(uint8_t *output, size_t output_row_bytes,
+    uint32_t image_width, uint32_t dest_y, const png_decode_pass *pass,
+    unsigned int channels, uint8_t bit_depth, const uint8_t *source) {
+    uint32_t x;
+    size_t dest_row_offset = (size_t)dest_y * output_row_bytes;
+
+    if (bit_depth >= 8U) {
+        size_t pixel_bytes = (size_t)channels * (bit_depth / 8U);
+        for (x = 0U; x < pass->width; ++x) {
+            uint32_t dest_x = pass->x_start + x * pass->x_step;
+            size_t source_offset = (size_t)x * pixel_bytes;
+            size_t dest_offset = (size_t)dest_x * pixel_bytes;
+            if (dest_x >= image_width ||
+                source_offset > pass->row_bytes ||
+                pixel_bytes > pass->row_bytes - source_offset ||
+                dest_offset > output_row_bytes ||
+                pixel_bytes > output_row_bytes - dest_offset)
+                return 0;
+            memcpy(output + dest_row_offset + dest_offset,
+                source + source_offset, pixel_bytes);
+        }
+    } else {
+        uint8_t mask = (uint8_t)((1U << bit_depth) - 1U);
+        for (x = 0U; x < pass->width; ++x) {
+            uint32_t dest_x = pass->x_start + x * pass->x_step;
+            uint64_t source_bit = (uint64_t)x * bit_depth;
+            uint64_t dest_bit = (uint64_t)dest_x * bit_depth;
+            size_t source_byte = (size_t)(source_bit / 8U);
+            size_t dest_byte = (size_t)(dest_bit / 8U);
+            unsigned int source_shift =
+                8U - bit_depth - (unsigned int)(source_bit % 8U);
+            unsigned int dest_shift =
+                8U - bit_depth - (unsigned int)(dest_bit % 8U);
+            uint8_t sample;
+            if (dest_x >= image_width || source_byte >= pass->row_bytes ||
+                dest_byte >= output_row_bytes) return 0;
+            sample = (uint8_t)((source[source_byte] >> source_shift) & mask);
+            output[dest_row_offset + dest_byte] = (uint8_t)(
+                (output[dest_row_offset + dest_byte] &
+                    (uint8_t)~(uint8_t)(mask << dest_shift)) |
+                (uint8_t)(sample << dest_shift));
+        }
+    }
+    return 1;
+}
+
 tors_png_decode_status tors_png_decode_scanlines(
     const uint8_t *png, size_t png_size, uint8_t *output,
     size_t output_capacity, size_t *required_output_bytes,
     tors_png_report *report) {
+    static const uint32_t single_start[1] = {0U};
+    static const uint32_t single_step[1] = {1U};
     tors_png_report info;
+    png_decode_pass passes[7];
     size_t offset = 8U, idat_size, idat_pos = 0U, row_bytes;
-    size_t filtered_size, output_size, bpp, y;
+    size_t filtered_size = 0U, output_size, max_pass_row_bytes = 0U;
+    size_t filtered_pos = 0U, p, y, bpp;
     unsigned int channels;
+    size_t pass_count;
     uint8_t *idat = NULL, *filtered = NULL;
+    uint8_t *previous = NULL, *current = NULL;
     z_stream zs;
     int zr;
+
     if (png == NULL || required_output_bytes == NULL)
         return TORS_PNG_DECODE_INVALID_ARGUMENT;
     *required_output_bytes = 0U;
     if (tors_png_inspect(png, png_size, &info) != TORS_PNG_OK)
         return TORS_PNG_DECODE_INVALID_PNG;
-    if (info.interlace_method != 0U)
+    if (info.interlace_method > 1U)
         return TORS_PNG_DECODE_UNSUPPORTED_INTERLACE;
+
     channels = png_channels(info.color_type);
     if (channels == 0U) return TORS_PNG_DECODE_INVALID_PNG;
-    {
-        uint64_t bits = (uint64_t)info.width * channels * info.bit_depth;
-        uint64_t rb = (bits + 7U) / 8U;
-        if (rb > (uint64_t)SIZE_MAX) return TORS_PNG_DECODE_SIZE_OVERFLOW;
-        row_bytes = (size_t)rb;
-    }
+    if (!calculate_row_bytes(info.width, channels, info.bit_depth,
+        &row_bytes)) return TORS_PNG_DECODE_SIZE_OVERFLOW;
     if (row_bytes == SIZE_MAX ||
-        (size_t)info.height > SIZE_MAX / (row_bytes + 1U))
-        return TORS_PNG_DECODE_SIZE_OVERFLOW;
-    filtered_size = (row_bytes + 1U) * (size_t)info.height;
-    if (row_bytes != 0U && (size_t)info.height > SIZE_MAX / row_bytes)
+        (size_t)info.height > SIZE_MAX / (row_bytes + 1U) ||
+        (size_t)info.height > SIZE_MAX / row_bytes)
         return TORS_PNG_DECODE_SIZE_OVERFLOW;
     output_size = row_bytes * (size_t)info.height;
+
+    memset(passes, 0, sizeof(passes));
+    if (info.interlace_method == 0U) {
+        pass_count = 1U;
+        passes[0].x_start = single_start[0];
+        passes[0].y_start = single_start[0];
+        passes[0].x_step = single_step[0];
+        passes[0].y_step = single_step[0];
+        passes[0].width = info.width;
+        passes[0].height = info.height;
+        passes[0].row_bytes = row_bytes;
+    } else {
+        pass_count = 7U;
+        for (p = 0U; p < pass_count; ++p) {
+            size_t segment_size;
+            passes[p].x_start = adam7_x_start[p];
+            passes[p].y_start = adam7_y_start[p];
+            passes[p].x_step = adam7_x_step[p];
+            passes[p].y_step = adam7_y_step[p];
+            passes[p].width = pass_extent(info.width,
+                passes[p].x_start, passes[p].x_step);
+            passes[p].height = pass_extent(info.height,
+                passes[p].y_start, passes[p].y_step);
+            if (passes[p].width == 0U || passes[p].height == 0U)
+                continue;
+            if (!calculate_row_bytes(passes[p].width, channels,
+                info.bit_depth, &passes[p].row_bytes))
+                return TORS_PNG_DECODE_SIZE_OVERFLOW;
+            if (passes[p].row_bytes == SIZE_MAX ||
+                (size_t)passes[p].height >
+                    SIZE_MAX / (passes[p].row_bytes + 1U))
+                return TORS_PNG_DECODE_SIZE_OVERFLOW;
+            segment_size = (passes[p].row_bytes + 1U) *
+                (size_t)passes[p].height;
+            if (segment_size > SIZE_MAX - filtered_size)
+                return TORS_PNG_DECODE_SIZE_OVERFLOW;
+            filtered_size += segment_size;
+            if (passes[p].row_bytes > max_pass_row_bytes)
+                max_pass_row_bytes = passes[p].row_bytes;
+        }
+    }
+    if (info.interlace_method == 0U)
+        filtered_size = (row_bytes + 1U) * (size_t)info.height;
+    if (max_pass_row_bytes == 0U) max_pass_row_bytes = row_bytes;
+
     *required_output_bytes = output_size;
     if (report != NULL) *report = info;
     if (output == NULL || output_capacity < output_size)
@@ -89,20 +218,25 @@ tors_png_decode_status tors_png_decode_scanlines(
     if (filtered_size > UINT_MAX || info.idat_payload_bytes > SIZE_MAX ||
         info.idat_payload_bytes > UINT_MAX)
         return TORS_PNG_DECODE_SIZE_OVERFLOW;
+
     idat_size = (size_t)info.idat_payload_bytes;
     idat = (uint8_t *)malloc(idat_size == 0U ? 1U : idat_size);
     filtered = (uint8_t *)malloc(filtered_size == 0U ? 1U : filtered_size);
-    if (idat == NULL || filtered == NULL) {
-        free(idat); free(filtered);
+    previous = (uint8_t *)malloc(max_pass_row_bytes);
+    current = (uint8_t *)malloc(max_pass_row_bytes);
+    if (idat == NULL || filtered == NULL || previous == NULL ||
+        current == NULL) {
+        free(idat); free(filtered); free(previous); free(current);
         return TORS_PNG_DECODE_OUT_OF_MEMORY;
     }
+
     while (offset + 12U <= png_size) {
         uint32_t len = read_be32_decode(png + offset);
         const uint8_t *type = png + offset + 4U;
         if (memcmp(type, "IDAT", 4U) == 0) {
             if (idat_pos > idat_size ||
                 (size_t)len > idat_size - idat_pos) {
-                free(idat); free(filtered);
+                free(idat); free(filtered); free(previous); free(current);
                 return TORS_PNG_DECODE_INVALID_PNG;
             }
             memcpy(idat + idat_pos, png + offset + 8U, len);
@@ -112,9 +246,10 @@ tors_png_decode_status tors_png_decode_scanlines(
         if (memcmp(type, "IEND", 4U) == 0) break;
     }
     if (idat_pos != idat_size) {
-        free(idat); free(filtered);
+        free(idat); free(filtered); free(previous); free(current);
         return TORS_PNG_DECODE_INVALID_PNG;
     }
+
     memset(&zs, 0, sizeof(zs));
     zs.next_in = idat;
     zs.avail_in = (uInt)idat_size;
@@ -129,29 +264,57 @@ tors_png_decode_status tors_png_decode_scanlines(
     }
     free(idat);
     if (zr != Z_STREAM_END) {
-        free(filtered);
-        return TORS_PNG_DECODE_ZLIB_ERROR;
+        free(filtered); free(previous); free(current);
+        return zr == Z_MEM_ERROR ? TORS_PNG_DECODE_OUT_OF_MEMORY :
+            TORS_PNG_DECODE_ZLIB_ERROR;
     }
+
     bpp = ((size_t)channels * info.bit_depth + 7U) / 8U;
     if (bpp == 0U) bpp = 1U;
-    for (y = 0U; y < (size_t)info.height; ++y) {
-        const uint8_t *row_in = filtered + y * (row_bytes + 1U);
-        uint8_t *row_out = output + y * row_bytes;
-        const uint8_t *prev = y == 0U ? NULL : output + (y - 1U) * row_bytes;
-        if (!unfilter_row(row_in[0], row_in + 1U, row_out, prev, row_bytes, bpp)) {
-            free(filtered);
-            return TORS_PNG_DECODE_BAD_FILTER;
+    memset(output, 0, output_size);
+    for (p = 0U; p < pass_count; ++p) {
+        size_t pass_bpp;
+        int have_previous = 0;
+        uint8_t *prev_row = previous;
+        uint8_t *cur_row = current;
+        if (passes[p].width == 0U || passes[p].height == 0U) continue;
+        pass_bpp = bpp;
+        for (y = 0U; y < (size_t)passes[p].height; ++y) {
+            uint8_t filter = filtered[filtered_pos];
+            uint32_t dest_y = passes[p].y_start +
+                (uint32_t)y * passes[p].y_step;
+            const uint8_t *prior = have_previous ? prev_row : NULL;
+            if (!unfilter_row(filter, filtered + filtered_pos + 1U,
+                cur_row, prior, passes[p].row_bytes, pass_bpp)) {
+                free(filtered); free(previous); free(current);
+                return TORS_PNG_DECODE_BAD_FILTER;
+            }
+            if (!scatter_pass_row(output, row_bytes, info.width, dest_y,
+                &passes[p], channels, info.bit_depth, cur_row)) {
+                free(filtered); free(previous); free(current);
+                return TORS_PNG_DECODE_INVALID_PNG;
+            }
+            filtered_pos += passes[p].row_bytes + 1U;
+            {
+                uint8_t *swap = prev_row;
+                prev_row = cur_row;
+                cur_row = swap;
+            }
+            have_previous = 1;
         }
     }
-    free(filtered);
+    free(filtered); free(previous); free(current);
+    if (filtered_pos != filtered_size)
+        return TORS_PNG_DECODE_INVALID_PNG;
     return TORS_PNG_DECODE_OK;
 }
+
 const char *tors_png_decode_status_string(tors_png_decode_status s) {
     switch (s) {
     case TORS_PNG_DECODE_OK: return "ok";
     case TORS_PNG_DECODE_INVALID_ARGUMENT: return "invalid argument";
     case TORS_PNG_DECODE_INVALID_PNG: return "invalid PNG";
-    case TORS_PNG_DECODE_UNSUPPORTED_INTERLACE: return "interlaced PNG unsupported";
+    case TORS_PNG_DECODE_UNSUPPORTED_INTERLACE: return "unsupported PNG interlace method";
     case TORS_PNG_DECODE_OUTPUT_TOO_SMALL: return "output buffer too small";
     case TORS_PNG_DECODE_SIZE_OVERFLOW: return "decoded size exceeds implementation limits";
     case TORS_PNG_DECODE_OUT_OF_MEMORY: return "out of memory";
