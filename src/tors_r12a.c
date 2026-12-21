@@ -240,8 +240,8 @@ static int finish_bit_reader(
     if (used_in_last != 0U) {
         const unsigned int unused = 8U - used_in_last;
         const uint8_t mask = (uint8_t)((1U << unused) - 1U);
-        if (start_offset + used_bytes > reader->size ||
-            (reader->data[start_offset + used_bytes - 1U] & mask) != 0U) {
+        if (used_bytes > reader->size ||
+            (reader->data[used_bytes - 1U] & mask) != 0U) {
             return 0;
         }
     }
