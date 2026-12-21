@@ -26,7 +26,7 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake gcc libcurl4-openssl-dev zlib1g-dev libzstd-dev python3-pil
+          sudo apt-get install -y cmake gcc curl libcurl4-openssl-dev zlib1g-dev libzstd-dev python3-pil
 
       - name: Configure C17 build
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
@@ -45,3 +45,20 @@ jobs:
           python3 experiments/formats/png/tools/verify_decoder_with_pillow.py \
             experiments/formats/png/corpus/archive-cc0.png \
             build/archive-cc0.scanlines
+
+      - name: Fetch pinned PNG Suite Adam7 sample
+        run: |
+          mkdir -p build/pngsuite
+          curl --fail --location --silent --show-error \
+            https://raw.githubusercontent.com/gagern/pngjs2/7f456bacda07112e5047965cb4a0dfe1325c2190/test/in/basi6a08.png \
+            --output build/pngsuite/basi6a08.png
+          test "$(git hash-object build/pngsuite/basi6a08.png)" = "aecb32e0d9e347ccdcab5d7fdad2dde7aef9da8a"
+          sha256sum build/pngsuite/basi6a08.png
+
+      - name: Decode real PNG Suite Adam7 sample and compare with Pillow
+        run: |
+          ./build/bin/tors-format-png-inspect build/pngsuite/basi6a08.png
+          ./build/bin/tors-format-png-decode-file \
+            build/pngsuite/basi6a08.png build/basi6a08.scanlines
+          python3 experiments/formats/png/tools/verify_decoder_with_pillow.py \
+            build/pngsuite/basi6a08.png build/basi6a08.scanlines
