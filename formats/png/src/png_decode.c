@@ -355,6 +355,7 @@ tors_png_decode_status tors_png_decode_rgba8(
     int has_trns = 0;
     size_t offset = 8U, raw_size = 0U, raw_row_bytes;
     size_t rgba_row_bytes, rgba_size, y, x;
+    uint64_t rgba_row_bytes_64;
     uint8_t *raw = NULL;
     tors_png_decode_status status;
     unsigned int channels;
@@ -364,9 +365,10 @@ tors_png_decode_status tors_png_decode_rgba8(
     *required_output_bytes = 0U;
     if (tors_png_inspect(png, png_size, &info) != TORS_PNG_OK)
         return TORS_PNG_DECODE_INVALID_PNG;
-    if ((size_t)info.width > SIZE_MAX / 4U)
+    rgba_row_bytes_64 = (uint64_t)info.width * 4U;
+    if (rgba_row_bytes_64 > (uint64_t)SIZE_MAX)
         return TORS_PNG_DECODE_SIZE_OVERFLOW;
-    rgba_row_bytes = (size_t)info.width * 4U;
+    rgba_row_bytes = (size_t)rgba_row_bytes_64;
     if ((size_t)info.height > SIZE_MAX / rgba_row_bytes)
         return TORS_PNG_DECODE_SIZE_OVERFLOW;
     rgba_size = rgba_row_bytes * (size_t)info.height;
