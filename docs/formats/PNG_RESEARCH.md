@@ -19,11 +19,14 @@ transfer protocol remain unimplemented.
 - Decoder library: `formats/png/src/png_decode.c`
 - Decoder API: `formats/png/include/tors/formats/png/png_decode.h`
 - Decoder tests: `formats/png/tests/test_png_decode.c`
-- File decode tool: `formats/png/tools/png_decode_file.c`
-- Independent pixel verifier: `experiments/formats/png/tools/verify_decoder_with_pillow.py`
+- Packed scanline file tool: `formats/png/tools/png_decode_file.c`
+- RGBA8 file tool: `formats/png/tools/png_decode_rgba8_file.c`
+- Packed verifier: `experiments/formats/png/tools/verify_decoder_with_pillow.py`
+- RGBA8 verifier: `experiments/formats/png/tools/verify_rgba8_with_pillow.py`
 - Tests: `formats/png/tests/test_png_inspect.c`
 - Build targets: `tors-format-png-research`, `tors-format-png-decoder`
-- Tools: `tors-format-png-inspect`, `tors-format-png-decode-file`
+- Tools: `tors-format-png-inspect`, `tors-format-png-decode-file`,
+  `tors-format-png-decode-rgba8-file`
 
 ## Current inspection scope
 
@@ -77,11 +80,12 @@ suite also checks that a zlib header corruption (with the PNG CRC recomputed)
 returns a zlib error, and that an Adam7 file is explicitly reported as
 unsupported rather than decoded as a non-interlaced image.
 
-The output is the unfiltered packed scanline byte stream: sample bit depth and
+The scanline output is the unfiltered packed raster: sample bit depth and
 byte order are retained, palette indices remain indices, and no display color
 conversion is performed. Both non-interlaced and Adam7 scanline layouts are
-supported by this decoder increment. Palette expansion, tRNS application,
-color management, and TORS-specific compression are not implemented.
+supported. Palette expansion and tRNS handling are provided separately by the
+RGBA8 API described below. Color management and TORS-specific compression
+remain unimplemented.
 
 
 ### RGBA8 conversion increment
@@ -96,11 +100,13 @@ existing alpha channels. Sixteen-bit samples are rounded to 8-bit using
 
 The inspector rejects duplicate or misplaced `tRNS` chunks, invalid
 transparency-key lengths, `tRNS` on alpha-bearing color types, and indexed
-transparency data longer than the palette. Synthetic C tests currently cover
-2-bit grayscale transparency, RGB transparency keys, indexed palette alpha
+transparency data longer than the palette. Synthetic C tests cover 2-bit and
+16-bit grayscale transparency, RGB transparency keys, indexed palette alpha
 including the opaque default for unspecified entries, gray-alpha conversion,
-and invalid palette indices. Real-image RGBA8 comparisons are also recorded for six pinned PNG Suite
-samples: grayscale with tRNS, RGB with tRNS, two indexed-palette transparency
+output sizing, and invalid palette indices.
+
+Real-image RGBA8 comparisons are recorded for six pinned PNG Suite samples:
+grayscale with tRNS, RGB with tRNS, two indexed-palette transparency
 variants, grayscale-alpha Adam7, and RGBA Adam7. All six 4,096-byte outputs
 matched Pillow exactly. See
 [RGBA8 experiment 001](../../experiments/formats/png/decoder/rgba8-pngsuite-001.md).
