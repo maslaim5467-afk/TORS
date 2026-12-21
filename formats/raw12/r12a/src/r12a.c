@@ -1,4 +1,4 @@
-#include "tors/tors_r12a.h"
+#include "tors/formats/raw12/r12a.h"
 
 #include <limits.h>
 #include <stdint.h>

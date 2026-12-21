@@ -1,21 +1,19 @@
-name: TORS real RAW R12A experiment
+name: TORS RAW12 R12A format-module experiment
 
 on:
   workflow_dispatch:
   push:
     branches: [main]
     paths:
-      - "include/tors/tors_r12a.h"
-      - "src/tors_r12a.c"
-      - "tools/tors_r12a_raw_trial.c"
+      - "formats/raw12/r12a/**"
       - "CMakeLists.txt"
-      - ".github/workflows/raw-trial.yml"
+      - ".github/workflows/raw12-r12a.yml"
 
 permissions:
   contents: write
 
 concurrency:
-  group: tors-raw-trial-${{ github.ref }}
+  group: tors-raw12-r12a-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -61,47 +59,47 @@ jobs:
 
       - name: Download pinned RAW sample and metadata
         run: |
-          mkdir -p experiments/raw-r12a
-          curl --fail --location --retry 3 "https://raw.githubusercontent.com/imageio/test_images/main/IMG_0001__frame.raw" -o experiments/raw-r12a/IMG_0001__frame.raw
-          curl --fail --location --retry 3 "https://raw.githubusercontent.com/imageio/test_images/main/IMG_0001__frame.json" -o experiments/raw-r12a/IMG_0001__frame.json
-          RAW_BLOB="$(git hash-object --no-filters experiments/raw-r12a/IMG_0001__frame.raw)"
-          META_BLOB="$(git hash-object --no-filters experiments/raw-r12a/IMG_0001__frame.json)"
+          mkdir -p experiments/formats/raw12/r12a
+          curl --fail --location --retry 3 "https://raw.githubusercontent.com/imageio/test_images/main/IMG_0001__frame.raw" -o experiments/formats/raw12/r12a/IMG_0001__frame.raw
+          curl --fail --location --retry 3 "https://raw.githubusercontent.com/imageio/test_images/main/IMG_0001__frame.json" -o experiments/formats/raw12/r12a/IMG_0001__frame.json
+          RAW_BLOB="$(git hash-object --no-filters experiments/formats/raw12/r12a/IMG_0001__frame.raw)"
+          META_BLOB="$(git hash-object --no-filters experiments/formats/raw12/r12a/IMG_0001__frame.json)"
           test "$RAW_BLOB" = "28f0c415c8980b89c39c33db2190a9ee7922f55e"
           test "$META_BLOB" = "6c5c85d75427b2759c9732dffbbf9db8736aa8c6"
           echo "Verified source Git blob IDs: $RAW_BLOB $META_BLOB"
 
       - name: Run real RAW packing, compression and exact reconstruction trial
         run: |
-          ./build/tors-r12a-raw-trial experiments/raw-r12a/IMG_0001__frame.raw experiments/raw-r12a/IMG_0001__frame.json experiments/raw-r12a
-          sha256sum experiments/raw-r12a/IMG_0001__frame.raw experiments/raw-r12a/raw-repacked-check.bin > experiments/raw-r12a/roundtrip-sha256.txt
-          ORIGINAL_SHA="$(sha256sum experiments/raw-r12a/IMG_0001__frame.raw | cut -d' ' -f1)"
-          REPACKED_SHA="$(sha256sum experiments/raw-r12a/raw-repacked-check.bin | cut -d' ' -f1)"
+          ./build/bin/tors-format-raw12-r12a-real-trial experiments/formats/raw12/r12a/IMG_0001__frame.raw experiments/formats/raw12/r12a/IMG_0001__frame.json experiments/formats/raw12/r12a
+          sha256sum experiments/formats/raw12/r12a/IMG_0001__frame.raw experiments/formats/raw12/r12a/raw-repacked-check.bin > experiments/formats/raw12/r12a/roundtrip-sha256.txt
+          ORIGINAL_SHA="$(sha256sum experiments/formats/raw12/r12a/IMG_0001__frame.raw | cut -d' ' -f1)"
+          REPACKED_SHA="$(sha256sum experiments/formats/raw12/r12a/raw-repacked-check.bin | cut -d' ' -f1)"
           test "$ORIGINAL_SHA" = "$REPACKED_SHA"
-          printf "original_sha256=%s\nrepacked_sha256=%s\nsha256_match=PASS\n" "$ORIGINAL_SHA" "$REPACKED_SHA" >> experiments/raw-r12a/report.txt
+          printf "original_sha256=%s\nrepacked_sha256=%s\nsha256_match=PASS\n" "$ORIGINAL_SHA" "$REPACKED_SHA" >> experiments/formats/raw12/r12a/report.txt
 
       - name: Upload experiment candidates and report
         uses: actions/upload-artifact@v4
         with:
           name: tors-real-raw-r12a-${{ github.run_id }}
           path: |
-            experiments/raw-r12a/candidate.r12a
-            experiments/raw-r12a/candidate.zlib
-            experiments/raw-r12a/candidate.zstd
-            experiments/raw-r12a/report.txt
-            experiments/raw-r12a/roundtrip-sha256.txt
+            experiments/formats/raw12/r12a/candidate.r12a
+            experiments/formats/raw12/r12a/candidate.zlib
+            experiments/formats/raw12/r12a/candidate.zstd
+            experiments/formats/raw12/r12a/report.txt
+            experiments/formats/raw12/r12a/roundtrip-sha256.txt
           if-no-files-found: error
           retention-days: 90
 
       - name: Commit reproducible experiment report
         run: |
-          rm -f experiments/raw-r12a/IMG_0001__frame.raw experiments/raw-r12a/IMG_0001__frame.json experiments/raw-r12a/raw-repacked-check.bin experiments/raw-r12a/candidate.r12a experiments/raw-r12a/candidate.zlib experiments/raw-r12a/candidate.zstd
+          rm -f experiments/formats/raw12/r12a/IMG_0001__frame.raw experiments/formats/raw12/r12a/IMG_0001__frame.json experiments/formats/raw12/r12a/raw-repacked-check.bin experiments/formats/raw12/r12a/candidate.r12a experiments/formats/raw12/r12a/candidate.zlib experiments/formats/raw12/r12a/candidate.zstd
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add experiments/raw-r12a/report.txt experiments/raw-r12a/roundtrip-sha256.txt
+          git add experiments/formats/raw12/r12a/report.txt experiments/formats/raw12/r12a/roundtrip-sha256.txt
           if git diff --cached --quiet; then
             echo "No report changes."
           else
-            git commit -m "Record real RAW R12A experiment"
+            git commit -m "Record RAW12 R12A module experiment"
             git pull --rebase origin main
             git push
           fi

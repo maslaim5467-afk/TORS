@@ -780,6 +780,13 @@ back to the original representation.
 
 ## Experiment 15 — compare TORS-R12A against zlib and Zstandard on real RAW
 
+**Format-specific module:** implementation, API scope, build isolation, and the
+latest validated result are documented in
+[docs/formats/RAW12_R12A.md](../docs/formats/RAW12_R12A.md). Source code, tests,
+and trial tools now live under `formats/raw12/r12a/`; generated reports live
+under `experiments/formats/raw12/r12a/`.
+
+
 ### Objective
 
 Determine whether TORS-R12A's reduction on the selected real Lytro RAW
@@ -883,3 +890,14 @@ tested sizes. It is not yet a universal default. The older 16 × 16
 API allows callers to choose among the tested block sizes. The offline test
 still downloads the original before encoding and therefore does not measure
 network savings.
+
+
+## RAW12 R12A module boundary
+
+The R12A codec is a format-family-specific component, not part of the generic
+`tors_core` library. Its CMake target, public header, implementation, tests,
+and experiment tools are isolated under `formats/raw12/r12a/`. Future format
+families should use their own `formats/<family>/<codec>/` module, distinct
+public include namespace, target name, tests, and experiment workflow. Shared
+interfaces should be introduced only after multiple format modules have
+demonstrated a stable common contract.

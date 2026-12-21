@@ -18,7 +18,6 @@ endif()
 add_library(tors_core STATIC
     src/tors_core.c
     src/tors_r12.c
-    src/tors_r12a.c
     src/tors_jp.c
     src/tors_jp_jpeg.c
 )
@@ -30,21 +29,15 @@ target_compile_options(tors_core PRIVATE
     $<$<C_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>
 )
 
+if(TORS_BUILD_TESTS)
+    enable_testing()
+endif()
+
+# Format-specific codecs are isolated under formats/<family>/<codec>.
+add_subdirectory(formats/raw12/r12a)
+
 add_executable(tors-lab
     tools/tors_lab.c
-)
-
-add_executable(tors-r12a-trial tools/tors_r12a_trial.c)
-target_link_libraries(tors-r12a-trial PRIVATE tors_core)
-target_compile_options(tors-r12a-trial PRIVATE
-    $<$<C_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>
-)
-
-add_executable(tors-r12a-raw-trial tools/tors_r12a_raw_trial.c)
-target_include_directories(tors-r12a-raw-trial PRIVATE ${ZSTD_INCLUDE_DIR})
-target_link_libraries(tors-r12a-raw-trial PRIVATE tors_core ZLIB::ZLIB ${ZSTD_LIBRARY})
-target_compile_options(tors-r12a-raw-trial PRIVATE
-    $<$<C_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>
 )
 
 target_link_libraries(tors-lab PRIVATE tors_core)
@@ -73,7 +66,6 @@ target_compile_options(tors-jpeg-trial PRIVATE
 )
 
 if(TORS_BUILD_TESTS)
-    enable_testing()
     add_executable(tors-core-tests tests/test_core.c)
     target_link_libraries(tors-core-tests PRIVATE tors_core)
     target_compile_options(tors-core-tests PRIVATE
@@ -87,13 +79,6 @@ if(TORS_BUILD_TESTS)
         $<$<C_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>
     )
     add_test(NAME tors-r12-tests COMMAND tors-r12-tests)
-
-    add_executable(tors-r12a-tests tests/test_r12a.c)
-    target_link_libraries(tors-r12a-tests PRIVATE tors_core)
-    target_compile_options(tors-r12a-tests PRIVATE
-        $<$<C_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>
-    )
-    add_test(NAME tors-r12a-tests COMMAND tors-r12a-tests)
 
     add_executable(tors-jp-tests tests/test_jp.c)
     target_link_libraries(tors-jp-tests PRIVATE tors_core)

@@ -1,5 +1,5 @@
 #include "tors/tors_r12.h"
-#include "tors/tors_r12a.h"
+#include "tors/formats/raw12/r12a.h"
 
 #include <stdio.h>
 #include <stdlib.h>
