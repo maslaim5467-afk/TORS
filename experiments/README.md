@@ -1219,3 +1219,53 @@ This is dynamic-analysis evidence for the tested cases on one hosted Linux
 environment. It is not a formal proof of memory safety and does not replace
 fuzzing, malformed-input corpus expansion, or testing on other compilers and
 architectures. No compression ratio or network saving is claimed.
+
+
+## Experiment 20 — Bounded PNG parser and decoder fuzzing
+
+### Purpose
+
+Exercise the structural inspector, packed scanline decoder, and RGBA8 decoder
+with mutated valid and invalid PNG inputs. The harness is bounded to prevent
+arbitrary dimensions or compressed streams from causing unbounded allocations.
+
+### Method
+
+- Harness: `formats/png/tests/fuzz_png.c`
+- Engine: Clang/LLVM libFuzzer.
+- Instrumentation: AddressSanitizer + UndefinedBehaviorSanitizer.
+- Seeds: 15 pinned PNG Suite files from the CI corpus.
+- Input cap: 1 MiB.
+- Pixel cap: 262,144 pixels.
+- Packed output cap: 8 MiB.
+- RGBA8 output cap: 1 MiB.
+- Per-input timeout: 2 seconds.
+- Total fuzz budget: 30 seconds.
+
+### Observed result — 2026-12-21
+
+- Executions: **7,622,725** in approximately 31 seconds.
+- Coverage counters: **273**.
+- Feature count: **585**.
+- Retained corpus: 75 files / 15,400 bytes.
+- Peak reported RSS: **452 MiB**.
+- Crashes: none.
+- ASan/UBSan findings: none.
+- Timeouts: none.
+
+The exact scope and limitations are recorded in
+[PNG fuzz validation report](formats/png/decoder/fuzz-validation-001.md).
+
+Dedicated PNG workflow
+[50813658394](https://github.com/maslaim5467-afk/TORS/actions/runs/50813658394)
+and repository-wide C17 workflow
+[50813658402](https://github.com/maslaim5467-afk/TORS/actions/runs/50813658402)
+both completed successfully for commit
+`8e7d23d6d045db484da70ea973cf22f96daa4528`.
+
+### Limits
+
+This is an initial 30-second bounded run. Inputs above 1 MiB and images above
+262,144 pixels are skipped by the harness. It is not a formal safety proof;
+longer fuzz sessions, more malformed-chunk seeds, and other compiler targets
+remain future work.
