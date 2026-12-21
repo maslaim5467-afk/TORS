@@ -38,6 +38,29 @@ static uint64_t get_u64le(const uint8_t *p) {
     return v;
 }
 
+static uint32_t crc32_update(uint32_t crc, const uint8_t *data, size_t size) {
+    size_t i;
+    unsigned bit;
+    for (i = 0U; i < size; ++i) {
+        crc ^= (uint32_t)data[i];
+        for (bit = 0U; bit < 8U; ++bit) {
+            uint32_t mask = (uint32_t)-(int32_t)(crc & 1U);
+            crc = (crc >> 1) ^ (0xedb88320U & mask);
+        }
+    }
+    return crc;
+}
+
+static uint32_t container_crc32(const uint8_t *container, size_t header_size,
+                                size_t metadata_size, size_t jpeg_size) {
+    uint32_t crc = 0xffffffffU;
+    /* Cover version, flags, and both declared section lengths. */
+    crc = crc32_update(crc, container + 8U, 20U);
+    crc = crc32_update(crc, container + header_size, metadata_size);
+    crc = crc32_update(crc, container + header_size + metadata_size, jpeg_size);
+    return crc ^ 0xffffffffU;
+}
+
 tors_jp_status tors_jp_pack(
     const uint8_t *metadata, size_t metadata_size,
     const uint8_t *jpeg, size_t jpeg_size,
@@ -64,6 +87,8 @@ tors_jp_status tors_jp_pack(
         memcpy(output + TORS_JP_HEADER_SIZE, metadata, metadata_size);
     if (jpeg_size != 0U)
         memcpy(output + TORS_JP_HEADER_SIZE + metadata_size, jpeg, jpeg_size);
+    put_u32le(output + 28U,
+              container_crc32(output, TORS_JP_HEADER_SIZE, metadata_size, jpeg_size));
     *output_size = total;
     return TORS_JP_OK;
 }
@@ -75,34 +100,51 @@ tors_jp_status tors_jp_unpack(
 ) {
     static const uint8_t magic[8] = {'T','O','R','S','J','P','0','1'};
     uint64_t m64, j64;
-    size_t msize, jsize, expected;
+    size_t header_size, msize, jsize, expected;
+    uint16_t version;
     if (container == NULL || metadata_size == NULL || jpeg_size == NULL)
         return TORS_JP_INVALID_ARGUMENT;
     *metadata_size = 0U;
     *jpeg_size = 0U;
-    if (container_size < TORS_JP_HEADER_SIZE ||
-        memcmp(container, magic, sizeof magic) != 0 ||
-        get_u16le(container + 8U) != TORS_JP_VERSION ||
-        get_u16le(container + 10U) != 0U)
+    if (container_size < TORS_JP_V1_HEADER_SIZE ||
+        memcmp(container, magic, sizeof magic) != 0)
         return TORS_JP_CORRUPT_CONTAINER;
+
+    version = get_u16le(container + 8U);
+    if (get_u16le(container + 10U) != 0U)
+        return TORS_JP_CORRUPT_CONTAINER;
+    if (version == 1U) {
+        header_size = TORS_JP_V1_HEADER_SIZE;
+    } else if (version == TORS_JP_VERSION) {
+        if (container_size < TORS_JP_HEADER_SIZE)
+            return TORS_JP_CORRUPT_CONTAINER;
+        header_size = TORS_JP_HEADER_SIZE;
+    } else {
+        return TORS_JP_CORRUPT_CONTAINER;
+    }
+
     m64 = get_u64le(container + 12U);
     j64 = get_u64le(container + 20U);
     if (m64 > (uint64_t)SIZE_MAX || j64 > (uint64_t)SIZE_MAX)
         return TORS_JP_CORRUPT_CONTAINER;
     msize = (size_t)m64;
     jsize = (size_t)j64;
-    if (msize > SIZE_MAX - TORS_JP_HEADER_SIZE ||
-        jsize > SIZE_MAX - TORS_JP_HEADER_SIZE - msize)
+    if (msize > SIZE_MAX - header_size ||
+        jsize > SIZE_MAX - header_size - msize)
         return TORS_JP_CORRUPT_CONTAINER;
-    expected = TORS_JP_HEADER_SIZE + msize + jsize;
+    expected = header_size + msize + jsize;
     if (expected != container_size) return TORS_JP_CORRUPT_CONTAINER;
+    if (version == TORS_JP_VERSION &&
+        get_u32le(container + 28U) !=
+            container_crc32(container, header_size, msize, jsize))
+        return TORS_JP_CORRUPT_CONTAINER;
     if ((msize != 0U && metadata == NULL) ||
         (jsize != 0U && jpeg == NULL)) return TORS_JP_INVALID_ARGUMENT;
     if (metadata_capacity < msize || jpeg_capacity < jsize)
         return TORS_JP_BUFFER_TOO_SMALL;
-    if (msize != 0U) memcpy(metadata, container + TORS_JP_HEADER_SIZE, msize);
+    if (msize != 0U) memcpy(metadata, container + header_size, msize);
     if (jsize != 0U)
-        memcpy(jpeg, container + TORS_JP_HEADER_SIZE + msize, jsize);
+        memcpy(jpeg, container + header_size + msize, jsize);
     *metadata_size = msize;
     *jpeg_size = jsize;
     return TORS_JP_OK;
