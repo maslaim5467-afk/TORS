@@ -15,7 +15,7 @@ permissions:
 
 concurrency:
   group: tors-png-baselines-\${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   png-baselines:
