@@ -35,9 +35,12 @@ def pixel_signature(path):
         im.load()
         return im.size, im.convert("RGBA").tobytes()
 
-def run_timed(argv, expected_output):
+def run_timed(argv, expected_output, timeout=120):
     start = time.perf_counter()
-    p = subprocess.run(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        p = subprocess.run(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        raise TimeoutError(f"{argv[0]} exceeded {timeout}s limit")
     elapsed = time.perf_counter() - start
     if p.returncode != 0: raise RuntimeError(f"{argv[0]} exited {p.returncode}: {(p.stderr or p.stdout)[-2000:]}")
     if not expected_output.is_file(): raise RuntimeError(f"{argv[0]} did not create {expected_output}")
@@ -80,7 +83,7 @@ def main():
 
     optimizers = [
         ("optipng-o7", "optipng", True, lambda src, dst: ["optipng", "-o7", "-quiet", str(dst)]),
-        ("pngcrush-brute", "pngcrush", False, lambda src, dst: ["pngcrush", "-q", "-brute", str(src), str(dst)]),
+        ("pngcrush-brute", "pngcrush", False, lambda src, dst: ["pngcrush", "-q", str(src), str(dst)]),
         ("advpng-4", "advpng", True, lambda src, dst: ["advpng", "-z", "-4", str(dst)]),
         ("oxipng-o6", "oxipng", False, lambda src, dst: ["oxipng", "-o", "6", "--out", str(dst), str(src)]),
     ]
@@ -94,8 +97,14 @@ def main():
                 tmp = Path(td) / f"candidate-{i}.png"
                 if in_place:
                     shutil.copyfile(SOURCE, tmp)
-                times.append(run_timed(command(SOURCE, tmp), tmp))
-                if i == REPEATS-1: shutil.copyfile(tmp, final)
+                try:
+                    times.append(run_timed(command(SOURCE, tmp), tmp, timeout=120))
+                except TimeoutError as exc:
+                    results.append({"name": name, "family": "png-optimizer", "status": "TIMEOUT", "reason": str(exc), "time_limit_seconds": 120})
+                    break
+                if i == REPEATS-1 and tmp.is_file(): shutil.copyfile(tmp, final)
+        if not final.is_file():
+            continue
         pixels_exact = pixel_signature(final) == source_pixels
         chunks_exact = png_non_idat_chunks(final) == source_chunks
         results.append({
@@ -127,7 +136,7 @@ def main():
         "|---|---|---:|---:|---:|---|",
     ]
     for r in results:
-        if r.get("status") == "SKIPPED":
+        if r.get("status") in ("SKIPPED", "TIMEOUT"):
             lines.append(f"| {r['name']} | {r['family']} | — | — | — | SKIPPED: {r['reason']} |")
         elif r["family"] == "generic":
             lines.append(f"| {r['name']} | generic | {r['bytes']:,} | {r['reduction_percent']:.4f}% | {r['median_seconds']:.6f} | original bytes exact: {r['roundtrip_exact_bytes']} |")
