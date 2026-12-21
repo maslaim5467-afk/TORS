@@ -1,0 +1,52 @@
+name: TORS PNG decoder pixel-payload compression trial
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "experiments/formats/png/tools/benchmark_tors_png_pixels.py"
+      - ".github/workflows/png-tors-pixel-compression.yml"
+      - "formats/png/src/png_decode.c"
+      - "formats/png/tools/png_decode_rgba16_file.c"
+      - "experiments/formats/png/corpus/archive-cc0.png"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tors-png-pixel-compression-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  pixel-compression:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install build and compression dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake gcc curl libcurl4-openssl-dev zlib1g-dev libzstd-dev zstd gzip python3 python3-pil
+
+      - name: Configure C17 release build
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build TORS PNG decoder
+        run: cmake --build build --parallel --target tors-format-png-decode-rgba16-file
+
+      - name: Run TORS pixel-payload compression trial
+        run: |
+          python3 experiments/formats/png/tools/benchmark_tors_png_pixels.py \
+            ./build/bin/tors-format-png-decode-rgba16-file \
+            experiments/formats/png/corpus/archive-cc0.png \
+            experiments/formats/png/pixel-compression/latest
+
+      - name: Upload pixel-compression report and candidates
+        uses: actions/upload-artifact@v4
+        with:
+          name: tors-png-pixel-compression-trial
+          path: experiments/formats/png/pixel-compression/latest/
+          if-no-files-found: error
+          retention-days: 90
