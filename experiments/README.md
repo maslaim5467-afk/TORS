@@ -97,8 +97,8 @@ entropy coders against direct Zstandard and zlib baselines.
 For each candidate, record original payload bytes, transformed bytes, final
 compressed bytes, encode/decode time, peak memory, and exact round-trip result.
 A candidate is a compression success only if its final transmitted
-representation is smaller than the original. Exact reconstruction with no size
-reduction is a correctness success but not a compression success.
+representation is smaller than the original. Exact reconstruction with no
+size reduction is a correctness success but not a compression success.
 
 ### Current prototype test
 
@@ -185,14 +185,6 @@ No result may be described as a reduction in mobile data usage unless it is
 measured at the user's relevant metered network boundary under a documented,
 repeatable workflow.
 
-## Evidence policy
-
-A smaller encoded payload is not sufficient evidence by itself. An experiment
-must also prove that the receiver obtained the intended content (or met a
-predeclared lossy-quality threshold), and it must report transformation costs
-and failures. Negative results are valid research outcomes and must be retained.
-
-
 ## Experiment 04 — reproducible JPEG download and lossless baseline
 
 ### Source image
@@ -236,7 +228,6 @@ The current TORS-R12 predictor is designed for unpacked 12-bit Bayer samples and
 
 The workflow can be started manually from the repository's Actions tab. It commits generated artifacts to this directory. The test intentionally retains a negative result if the candidate is larger.
 
-
 ## Experiment 05 — JPEG lossless Huffman optimization
 
 ### Hypothesis
@@ -260,8 +251,8 @@ codec.
 
 ### Run
 
-Install `libcurl4-openssl-dev`, `libjpeg-turbo-progs`, CMake, and a C17 compiler,
-then:
+Install `libcurl4-openssl-dev`, `libjpeg-turbo-progs`, CMake, and a C17
+compiler, then:
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
@@ -276,9 +267,6 @@ mkdir -p experiments/jpeg-lossless
 - Compression success requires candidate JPEG bytes to be strictly smaller.
 - This is an offline benchmark: the original is downloaded before the candidate
   is generated. It does not reduce bytes in this run.
-- A later delivery experiment must precompute the candidate at the origin or
-  cooperating server and serve the smaller representation before the metered
-  connection transfers it.
 - `-copy all` requests marker preservation, but exact metadata equivalence is
   not yet asserted. Pixel equality and metadata preservation are separate tests.
 - This method is an established baseline from libjpeg-turbo; it is not claimed
@@ -319,14 +307,13 @@ reports the negative or zero reduction.
 
 - Both candidates must decode to exactly the same PPM byte stream as the
   original under the same decoder.
-- A compression win exists only if the selected candidate is strictly smaller
-  than the original JPEG.
+- A compression win exists only if the selected candidate is strictly smaller.
 - Metadata copying is requested with `-copy all`; see Experiment 07 for the
   APP0-APP15/COM marker audit and its explicitly limited scope.
 - This is still an offline benchmark: candidates are created after downloading
   the original, so the experiment itself does not reduce network transfer.
-- The method is a comparison of established libjpeg-turbo functionality, not a
-  claim of a novel TORS codec.
+- The method is a comparison of established libjpeg-turbo functionality, not
+  a claim of a novel TORS codec.
 
 ### Artifacts
 
@@ -369,10 +356,10 @@ by 435 bytes.
 These two samples demonstrate that the result depends on the source's existing
 JPEG representation. They do not establish a general compression rate. The
 second image is only 313 × 234 pixels; a larger and more diverse corpus is
-required before drawing broader conclusions. The initial Experiment 06 reports predate the completed marker-audit
-implementation; rerun results are recorded separately after the corrected
-driver completes. Both runs generate candidates after downloading the original,
-so neither run measures actual network savings.
+required before drawing broader conclusions. The initial Experiment 06 reports
+predate the completed marker-audit implementation; rerun results are recorded
+separately after the corrected driver completes. Both runs generate candidates
+after downloading the original, so neither run measures actual network savings.
 
 ## Experiment 07 — JPEG metadata marker audit
 
@@ -471,3 +458,49 @@ not a compression success and is not expected to reduce transfer size. No
 network savings are claimed. Later versions may define typed metadata records,
 integrity checks, and a JPEG marker extraction/reconstruction layer, each with
 independent tests and exact round-trip validation.
+
+## Experiment 09 — TORS-JP typed metadata TLV records
+
+### Purpose
+
+Provide a deterministic binary structure for metadata values before writing a
+JPEG marker extraction layer. The envelope itself remains wire-compatible with
+TORS-JP v0.1: its metadata section can hold either arbitrary opaque bytes or a
+sequence of TLV records. This addition does not change the envelope version or
+the pack/unpack API.
+
+### Record layout
+
+Each record is encoded as:
+
+| Field | Width | Encoding |
+|---|---:|---|
+| Type | 2 bytes | Unsigned little-endian; zero is reserved and rejected |
+| Length | 4 bytes | Unsigned little-endian byte count |
+| Value | Variable | Exact bytes, including possible zero bytes |
+
+Records are concatenated without padding. Unknown nonzero types and duplicate
+types are accepted, and their original order is retained. This is intentional:
+the generic TLV layer does not silently discard information or impose
+application-specific duplicate rules. Type identifiers have no assigned
+meaning yet; a later metadata specification must define the registry and
+semantic constraints.
+
+### C17 API and validation
+
+- `tors_jp_tlv_write` writes one record into a caller-provided buffer.
+- `tors_jp_tlv_next` returns a view into the metadata buffer and advances an
+  offset; it does not allocate or copy value bytes.
+- A zero-length value is valid.
+- Type zero, truncated headers, truncated values, and offsets outside the
+  metadata buffer are rejected.
+- End of the complete TLV stream is reported separately from malformed input.
+- The iterator accepts unknown and duplicate types; callers can decide how to
+  interpret them without changing the container parser.
+
+### Limits
+
+This is a record-framing utility, not yet an EXIF/ICC/XMP/IPTC parser or a
+JPEG marker splitter. It has no checksum or authentication mechanism. The
+current TORS-JP envelope still carries JPEG bytes intact and does not compress
+them. No transfer reduction is claimed.
