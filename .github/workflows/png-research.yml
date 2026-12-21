@@ -1,0 +1,38 @@
+name: TORS PNG research module
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "formats/png/**"
+      - "CMakeLists.txt"
+      - ".github/workflows/png-research.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tors-png-research-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  png-research:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake gcc libcurl4-openssl-dev zlib1g-dev libzstd-dev
+
+      - name: Configure C17 build
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build PNG research targets
+        run: cmake --build build --parallel --target tors-format-png-inspect tors-format-png-tests
+
+      - name: Run PNG inspector tests
+        run: ctest --test-dir build --output-on-failure -R "^tors-format-png-tests$"
