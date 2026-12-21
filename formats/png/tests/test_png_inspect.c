@@ -155,7 +155,7 @@ int main(void) {
         size = insert_before_idat(png, size, "PLTE", palette, sizeof(palette));
         if (size == 0U ||
             tors_png_inspect(png, size, &report) != TORS_PNG_BAD_CHUNK_ORDER) {
-            fprintf(stderr, "PLTE before tRNS ordering test failed\\n");
+            fprintf(stderr, "PLTE before tRNS ordering test failed\n");
             return 1;
         }
     }
