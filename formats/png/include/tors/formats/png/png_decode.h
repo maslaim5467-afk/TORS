@@ -17,7 +17,11 @@ typedef enum tors_png_decode_status {
     TORS_PNG_DECODE_ZLIB_ERROR,
     TORS_PNG_DECODE_BAD_FILTER
 } tors_png_decode_status;
-/* Output is unfiltered packed scanlines: no per-row filter byte, no color conversion. */
+/*
+ * Decodes non-interlaced and Adam7 PNGs to unfiltered packed raster scanlines.
+ * No per-row filter bytes or color conversion are emitted; sub-byte samples
+ * remain packed and 16-bit samples retain PNG big-endian byte order.
+ */
 tors_png_decode_status tors_png_decode_scanlines(
     const uint8_t *png, size_t png_size, uint8_t *output,
     size_t output_capacity, size_t *required_output_bytes,
