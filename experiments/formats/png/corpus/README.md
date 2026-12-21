@@ -53,3 +53,23 @@ These three binaries are fetched at test time by the workflow, not stored as
 duplicate files in this repository. Their full decoded-output hashes and
 comparison results are in
 `experiments/formats/png/decoder/adam7-pngsuite-001.md`.
+
+
+# PNG reference samples — RGBA8 and transparency verification
+
+All samples below are fetched at PNG Suite mirror commit
+`7f456bacda07112e5047965cb4a0dfe1325c2190`. The CI verifies the listed Git
+blob ID before decoding.
+
+| File | Profile | Size | Git blob SHA-1 | SHA-256 |
+|---|---|---:|---|---|
+| `tp0n0g08.png` | 32×32, 8-bit grayscale with tRNS | 719 | `333465fcdc9f10f7f25b2d999b558f5421983ecc` | `a253e055d8cd94049cd95e9392e7aa60f3d5c922a8f0cccb84762b0c5f547545` |
+| `tp0n2c08.png` | 32×32, 8-bit RGB with tRNS | 1,594 | `fc6e42cb420fd08ecd78340256157fa5f8a22934` | `5dced3fde56b950e61ce86f4ad54458336f66389ce8ca68524d4fd8ec546ff5b` |
+| `tp0n3p08.png` | 32×32, 8-bit indexed palette with tRNS | 1,476 | `69a69e5872234d96cab4cbb017a0933fbfedba81` | `da40ddb18bd45db32ed03dc89e2250b096d808efe975a88477e4f5a91a4677c9` |
+| `tp1n3p08.png` | 32×32, 8-bit indexed palette with tRNS variant | 1,483 | `a6c9f35a86271c056e955f637a8769381eb03827` | `50bc927fe6cf1816454a7c27f8c743734be8db45e37e5ee3ede540f4e895e6c5` |
+| `basi4a08.png` | 32×32, 8-bit grayscale-alpha, Adam7 | 214 | `398132be5faadf83e159ac59c212213bcd43a894` | `dfae01a4548e30519157bb51ce29d4de3b35b74288e9568b4d5911de01c6048b` |
+
+The RGBA8 output SHA-256 values and byte-for-byte Pillow comparisons are
+recorded in `experiments/formats/png/decoder/rgba8-pngsuite-001.md`.
+The already documented `basi6a08.png` is also used as the sixth RGBA8
+comparison sample.
