@@ -8,8 +8,9 @@
 This module begins format-specific PNG research inside the TORS system. Its
 inspector validates the PNG container, reports IHDR/IDAT information, and
 checks chunk CRCs and selected structural constraints. A separate decoder library reconstructs non-interlaced and Adam7-interlaced
-packed raster scanlines; complete color conversion, recompression, and a TORS
-transfer protocol remain unimplemented.
+packed raster scanlines and converts decoded pixels to RGBA8 or RGBA16;
+color management, recompression, and a TORS transfer protocol remain
+unimplemented.
 
 ## Current module
 
@@ -21,12 +22,14 @@ transfer protocol remain unimplemented.
 - Decoder tests: `formats/png/tests/test_png_decode.c`
 - Packed scanline file tool: `formats/png/tools/png_decode_file.c`
 - RGBA8 file tool: `formats/png/tools/png_decode_rgba8_file.c`
+- RGBA16 file tool: `formats/png/tools/png_decode_rgba16_file.c`
 - Packed verifier: `experiments/formats/png/tools/verify_decoder_with_pillow.py`
 - RGBA8 verifier: `experiments/formats/png/tools/verify_rgba8_with_pillow.py`
+- RGBA16 verifier: `experiments/formats/png/tools/verify_rgba16_with_pillow.py`
 - Tests: `formats/png/tests/test_png_inspect.c`
 - Build targets: `tors-format-png-research`, `tors-format-png-decoder`
 - Tools: `tors-format-png-inspect`, `tors-format-png-decode-file`,
-  `tors-format-png-decode-rgba8-file`
+  `tors-format-png-decode-rgba8-file`, `tors-format-png-decode-rgba16-file`
 
 ## Current inspection scope
 
@@ -77,8 +80,8 @@ predictor dependencies across rows. The fixture splits its zlib stream across
 two IDAT chunks. Additional fixtures verify packed 1-bit grayscale, packed
 4-bit palette indices, 16-bit grayscale byte order, and RGBA8 filtering. The
 suite also checks that a zlib header corruption (with the PNG CRC recomputed)
-returns a zlib error, and that an Adam7 file is explicitly reported as
-unsupported rather than decoded as a non-interlaced image.
+returns a zlib error, and Adam7 fixtures verify all seven passes are scattered into the final
+raster layout.
 
 The scanline output is the unfiltered packed raster: sample bit depth and
 byte order are retained, palette indices remain indices, and no display color
@@ -172,6 +175,40 @@ recorded in
 
 This is bounded initial fuzz evidence, not proof of safety. Large input files
 and images above the harness limits are deliberately excluded.
+
+### RGBA16 precision-preserving conversion increment
+
+The decoder exposes `tors_png_decode_rgba16()`. Its output is tightly packed
+RGBA with **two big-endian bytes per channel**, for exactly
+`width × height × 8` bytes. The serialized byte order is fixed and independent
+of host endianness.
+
+Sixteen-bit grayscale, truecolor, gray-alpha, and RGBA source samples retain
+their exact 16-bit values. Eight-bit samples are expanded by multiplication
+by 257; 1-, 2-, and 4-bit grayscale samples are scaled across 0..65535.
+Palette RGB values and palette `tRNS` alpha values are expanded from 8 to 16
+bits by multiplication by 257. Grayscale and truecolor `tRNS` keys are
+matched against original source samples before conversion. Adam7 input is
+reconstructed through the existing packed scanline decoder.
+
+Synthetic tests cover 16-bit grayscale with transparency, 16-bit RGB, packed
+2-bit grayscale, indexed palette transparency, 8-bit gray-alpha/RGBA
+expansion, Adam7 16-bit grayscale, byte order, output sizing, and undersized
+buffers. The bounded libFuzzer harness also exercises RGBA16 with an explicit
+2 MiB output cap.
+
+A real 16-bit grayscale PNG Suite sample (`basi0g16.png`) is decoded and
+compared sample-for-sample against Pillow's lossless integer grayscale values;
+the verifier does not convert the reference to RGBA8. This validation is
+limited to that sample and the synthetic fixtures; it does not establish
+complete PNG compatibility or color-management correctness.
+
+This is a precision-preserving pixel conversion, not a byte-exact reconstruction
+of the original PNG container: palette expansion, transparency application,
+and color-type normalization intentionally produce RGBA pixels. The packed
+scanline API remains available for preserving source sample representation.
+No TORS PNG encoder, compression protocol, size reduction, or network saving
+is claimed.
 
 ## Research plan
 
