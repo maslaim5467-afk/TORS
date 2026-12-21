@@ -129,6 +129,29 @@ static void test_rejects_bad_inputs_and_streams(void) {
         4U) == TORS_R12A_CORRUPT_STREAM);
 }
 
+
+static void test_big_endian_packed_12bit(void) {
+    const uint8_t packed[] = {0xabU, 0xcdU, 0xefU, 0x00U, 0x10U, 0x02U};
+    const uint16_t expected[] = {0xabcU, 0xdefU, 0x001U, 0x002U};
+    uint16_t samples[4] = {0U, 0U, 0U, 0U};
+    uint8_t restored[sizeof(packed)] = {0U};
+    size_t restored_size = 0U;
+
+    CHECK(tors_r12a_unpack_12be(packed, sizeof(packed), samples, 4U, 4U)
+        == TORS_R12A_OK);
+    CHECK(memcmp(samples, expected, sizeof(expected)) == 0);
+    CHECK(tors_r12a_pack_12be(samples, 4U, restored, sizeof(restored),
+        &restored_size) == TORS_R12A_OK);
+    CHECK(restored_size == sizeof(packed));
+    CHECK(memcmp(restored, packed, sizeof(packed)) == 0);
+    CHECK(tors_r12a_unpack_12be(packed, sizeof(packed) - 1U, samples, 4U, 4U)
+        == TORS_R12A_CORRUPT_STREAM);
+    CHECK(tors_r12a_unpack_12be(packed, sizeof(packed), samples, 3U, 4U)
+        == TORS_R12A_BUFFER_TOO_SMALL);
+    CHECK(tors_r12a_unpack_12be(packed, sizeof(packed), samples, 4U, 3U)
+        == TORS_R12A_INVALID_ARGUMENT);
+}
+
 int main(void) {
     test_smooth_round_trip_and_reduction();
     test_big_endian_packed_12bit();
