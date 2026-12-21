@@ -15,6 +15,9 @@ decode pixels, recompress image data, or define a TORS transfer protocol.
 - Source: `formats/png/src/png_inspect.c`
 - Public research API: `formats/png/include/tors/formats/png/png_inspect.h`
 - CLI: `formats/png/tools/png_inspect.c`
+- Decoder library: `formats/png/src/png_decode.c`
+- Decoder API: `formats/png/include/tors/formats/png/png_decode.h`
+- Decoder tests: `formats/png/tests/test_png_decode.c`
 - Tests: `formats/png/tests/test_png_inspect.c`
 - Build target: `tors-format-png-research`
 - Inspector target: `tors-format-png-inspect`
@@ -54,12 +57,26 @@ Its provenance, license, byte count, and SHA-256 are recorded in the adjacent
 separate CTest case. Keep the baseline immutable; derived files belong in
 separate experiment directories.
 
+## First decoder library increment
+
+A separate static library target, `tors-format-png-decoder`, now provides
+`tors_png_decode_scanlines()`. It validates the container through the
+structural inspector, concatenates IDAT chunks, inflates the zlib stream with
+an exact expected output size, and reverses PNG filters 0–4.
+
+The output is the unfiltered packed scanline byte stream: sample bit depth and
+byte order are retained, palette indices remain indices, and no display color
+conversion is performed. This first increment supports non-interlaced PNG
+only. Adam7, palette expansion, tRNS application, color management, and
+TORS-specific compression are not implemented. This is a decoder research
+library, not a declaration that PNG is fully supported.
+
 ## Research plan
 
 1. Expand the corpus across color types, bit depths, interlace modes, palettes,
    transparency, and ancillary chunks.
 2. Validate the inspector against independent PNG implementations.
-3. Implement bounded IDAT decompression and scanline reconstruction.
+3. Extend decoder tests across multi-row predictor dependencies, legal color types and bit depths, malformed zlib streams, and real-image pixel comparison; then add Adam7 support.
 4. Measure existing PNG compression behavior before proposing a new method. The first screening run is recorded in `experiments/formats/png/baselines/report.md` with machine-readable data in `results.json`; it found negligible gains from generic wrappers, no gain from AdvanceCOMP, and a larger PNGCrush output.
 5. Explore reversible filtering/prediction and entropy coding independently.
 6. Specify a versioned TORS-PNG container/protocol only after experiments show
