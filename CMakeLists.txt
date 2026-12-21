@@ -34,6 +34,12 @@ target_link_libraries(tors-r12a-trial PRIVATE tors_core)
 target_compile_options(tors-r12a-trial PRIVATE
     $<$<C_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>
 )
+
+add_executable(tors-r12a-raw-trial tools/tors_r12a_raw_trial.c)
+target_link_libraries(tors-r12a-raw-trial PRIVATE tors_core CURL::libcurl)
+target_compile_options(tors-r12a-raw-trial PRIVATE
+    $<$<C_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>
+)
 target_link_libraries(tors-lab PRIVATE tors_core)
 
 add_executable(tors-image-trial

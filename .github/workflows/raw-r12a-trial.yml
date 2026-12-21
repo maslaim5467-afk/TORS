@@ -1,0 +1,96 @@
+name: TORS real RAW R12A experiment
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "tools/tors_r12a_raw_trial.c"
+      - "src/tors_r12.c"
+      - "src/tors_r12a.c"
+      - "include/tors/tors_r12.h"
+      - "include/tors/tors_r12a.h"
+      - "CMakeLists.txt"
+      - ".github/workflows/raw-r12a-trial.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tors-raw-r12a-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  raw-trial:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+
+      - name: Prepare apt archive cache
+        run: |
+          mkdir -p "$HOME/.cache/apt/archives/partial"
+          chmod -R a+rwX "$HOME/.cache/apt/archives"
+
+      - name: Cache apt package archives
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/apt/archives
+          key: ${{ runner.os }}-apt-native-v1
+          restore-keys: |
+            ${{ runner.os }}-apt-native-
+
+      - name: Install native dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get -o Dir::Cache::archives="$HOME/.cache/apt/archives" install -y ccache libcurl4-openssl-dev zlib1g-dev
+          sudo chmod -R a+rwX "$HOME/.cache/apt/archives"
+
+      - name: Cache compiler outputs
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ${{ runner.os }}-ccache-${{ hashFiles('**/*.c', '**/*.h', 'CMakeLists.txt') }}
+          restore-keys: |
+            ${{ runner.os }}-ccache-
+
+      - name: Configure and build C17 RAW trial
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER_LAUNCHER=ccache
+          cmake --build build --parallel
+
+      - name: Validate sidecar metadata and run real RAW experiment
+        run: |
+          mkdir -p experiments/raw-r12a
+          curl -fL "https://raw.githubusercontent.com/imageio/test_images/main/IMG_0001__frame.json" -o /tmp/IMG_0001__frame.json
+          grep -q '"width" : 3280' /tmp/IMG_0001__frame.json
+          grep -q '"height" : 3280' /tmp/IMG_0001__frame.json
+          grep -q '"representation" : "rawPacked"' /tmp/IMG_0001__frame.json
+          grep -q '"endianness" : "big"' /tmp/IMG_0001__frame.json
+          grep -q '"bitsPerPixel" : 12' /tmp/IMG_0001__frame.json
+          ./build/tors-r12a-raw-trial experiments/raw-r12a
+          source_blob="$(git hash-object --no-filters experiments/raw-r12a/original.raw)"
+          test "$source_blob" = "28f0c415c8980b89c39c33db2190a9ee7922f55e"
+          echo "source_git_blob_sha1=$source_blob" >> experiments/raw-r12a/report.txt
+          sha256sum experiments/raw-r12a/original.raw \
+                    experiments/raw-r12a/reconstructed.raw \
+            >> experiments/raw-r12a/report.txt
+          cmp experiments/raw-r12a/original.raw \
+              experiments/raw-r12a/reconstructed.raw
+          rm -f experiments/raw-r12a/original.raw \
+                experiments/raw-r12a/reconstructed.raw
+
+      - name: Commit experiment report
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add experiments/raw-r12a/report.txt
+          if git diff --cached --quiet; then
+            echo "No report changes."
+          else
+            git commit -m "Record real RAW R12A experiment"
+            git pull --rebase origin main
+            git push
+          fi

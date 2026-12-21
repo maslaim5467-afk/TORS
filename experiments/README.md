@@ -734,3 +734,55 @@ does not measure encode/decode latency, peak memory, packed-file parsing,
 camera metadata, or bytes transferred over a network. The next decisive test
 is the real 3280 × 3280 RAW sample after its actual packing and byte order
 have been independently verified.
+
+
+## Experiment 14 — real Lytro 12-bit packed RAW test
+
+### Source and format contract
+
+- Source: \`imageio/test_images/IMG_0001__frame.raw\`
+- Companion metadata: \`IMG_0001__frame.json\`
+- Dimensions: 3280 × 3280.
+- Representation: \`rawPacked\`.
+- Packing: 12 bits per sample, big-endian bit order, two samples per three bytes.
+- Bayer mosaic: 2 × 2 tile \`r,gr:gb,b\`, with the upper-left sensor position marked \`b\`.
+- Expected payload: 16,137,600 bytes.
+
+The metadata describes the packing convention. The ImageIO Lytro reader's
+\`rearrange_bits\` implementation is used as an independent cross-check of the
+two-samples-per-three-bytes bit extraction. The experiment additionally
+requires repacking all decoded samples to reproduce every original payload byte.
+
+### Procedure
+
+The C17 tool \`tools/tors_r12a_raw_trial.c\` downloads the raw payload using
+libcurl, verifies the exact expected body length, unpacks each MSB-first pair
+into two 12-bit samples, and runs both TORS-R12 and TORS-R12A on the same
+sample array. Each candidate is decoded and compared sample-by-sample with
+the unpacked input. The R12A-decoded samples are then packed back into the
+original byte layout and compared with the complete downloaded RAW byte stream.
+
+The workflow also checks the downloaded file's Git blob SHA-1 against the
+source repository's published blob identifier and records SHA-256 hashes for
+the downloaded and reconstructed files.
+
+### Size accounting
+
+- The baseline is the complete 16,137,600-byte packed RAW payload.
+- R12A candidate size includes its 16-byte header and all per-block control
+  bytes.
+- R12's varint stream is reported separately and also with a 16-byte
+  comparison-header allowance.
+- The selected representation retains the original whenever a candidate is
+  not strictly smaller.
+- Companion JSON metadata is not rewritten or embedded in this payload-only
+  trial; it remains a separate unchanged sidecar.
+
+### Limitations
+
+This tests one real Lytro sample, not the broad RAW ecosystem. It does not
+establish results for packed RAW formats with different bit depths, packing
+orders, row padding, endianness, or camera-specific sensor layouts. It is an
+offline encoding experiment: the source is downloaded before candidate
+generation, so it does not measure network savings. Encoder/decoder CPU time
+is recorded separately from data-size results.
