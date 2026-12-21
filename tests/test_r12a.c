@@ -96,7 +96,7 @@ static void test_small_and_partial_tiles(void) {
 
 static void test_rejects_bad_inputs_and_streams(void) {
     uint16_t samples[4] = {100U, 101U, 102U, 103U};
-    uint16_t restored[4] = {0U, 0U, 0U, 0U};
+    uint16_t restored[6] = {0U, 0U, 0U, 0U, 0U, 0U};
     uint8_t encoded[256];
     uint8_t damaged[256];
     size_t encoded_size = 0U;
@@ -116,7 +116,7 @@ static void test_rejects_bad_inputs_and_streams(void) {
     CHECK(tors_r12a_decode(encoded, encoded_size - 1U, 2U, 2U, restored,
         4U) == TORS_R12A_CORRUPT_STREAM);
     CHECK(tors_r12a_decode(encoded, encoded_size, 3U, 2U, restored,
-        4U) == TORS_R12A_CORRUPT_STREAM);
+        6U) == TORS_R12A_CORRUPT_STREAM);
 
     memcpy(damaged, encoded, encoded_size);
     damaged[16] = 0xf0U;

@@ -237,11 +237,13 @@ static int finish_bit_reader(
     const unsigned int used_in_last =
         (unsigned int)(reader->bit_count % 8U);
 
+    if (used_bytes > reader->size) {
+        return 0;
+    }
     if (used_in_last != 0U) {
         const unsigned int unused = 8U - used_in_last;
         const uint8_t mask = (uint8_t)((1U << unused) - 1U);
-        if (used_bytes > reader->size ||
-            (reader->data[used_bytes - 1U] & mask) != 0U) {
+        if ((reader->data[used_bytes - 1U] & mask) != 0U) {
             return 0;
         }
     }
@@ -249,7 +251,7 @@ static int finish_bit_reader(
         return 0;
     }
     *next_offset = start_offset + used_bytes;
-    return *next_offset <= reader->size;
+    return 1;
 }
 
 static void choose_block_coding(
