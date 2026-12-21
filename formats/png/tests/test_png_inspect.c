@@ -1,0 +1,66 @@
+#include "tors/formats/png/png_inspect.h"
+
+#include <stdio.h>
+#include <string.h>
+#include <zlib.h>
+
+static void put_be32(uint8_t *p, uint32_t value) {
+    p[0] = (uint8_t)(value >> 24);
+    p[1] = (uint8_t)(value >> 16);
+    p[2] = (uint8_t)(value >> 8);
+    p[3] = (uint8_t)value;
+}
+
+static size_t append_chunk(uint8_t *out, size_t offset, const char type[4],
+    const uint8_t *payload, uint32_t length) {
+    uLong crc;
+    put_be32(out + offset, length);
+    memcpy(out + offset + 4U, type, 4U);
+    if (length != 0U) memcpy(out + offset + 8U, payload, length);
+    crc = crc32(0L, Z_NULL, 0);
+    crc = crc32(crc, (const Bytef *)(out + offset + 4U), 4U + length);
+    put_be32(out + offset + 8U + length, (uint32_t)crc);
+    return offset + 12U + length;
+}
+
+static size_t make_png(uint8_t *out) {
+    static const uint8_t signature[8] =
+        {0x89U, 0x50U, 0x4eU, 0x47U, 0x0dU, 0x0aU, 0x1aU, 0x0aU};
+    uint8_t ihdr[13] = {0U};
+    const uint8_t compressed_stub[2] = {0x78U, 0x9cU};
+    size_t offset = 8U;
+    memcpy(out, signature, sizeof(signature));
+    put_be32(ihdr, 2U);
+    put_be32(ihdr + 4U, 3U);
+    ihdr[8] = 8U;
+    ihdr[9] = 2U;
+    offset = append_chunk(out, offset, "IHDR", ihdr, 13U);
+    offset = append_chunk(out, offset, "IDAT", compressed_stub, 2U);
+    offset = append_chunk(out, offset, "IEND", NULL, 0U);
+    return offset;
+}
+
+int main(void) {
+    uint8_t png[128];
+    size_t size = make_png(png);
+    tors_png_report report;
+    if (tors_png_inspect(png, size, &report) != TORS_PNG_OK ||
+        report.width != 2U || report.height != 3U ||
+        report.bit_depth != 8U || report.color_type != 2U ||
+        report.chunk_count != 3U || report.idat_payload_bytes != 2U) {
+        fprintf(stderr, "valid PNG structure test failed\n");
+        return 1;
+    }
+    png[29] ^= 0x01U;
+    if (tors_png_inspect(png, size, &report) != TORS_PNG_BAD_CRC) {
+        fprintf(stderr, "CRC rejection test failed\n");
+        return 1;
+    }
+    size = make_png(png);
+    if (tors_png_inspect(png, size - 1U, &report) != TORS_PNG_TRUNCATED) {
+        fprintf(stderr, "truncation rejection test failed\n");
+        return 1;
+    }
+    puts("TORS PNG inspector tests: PASS");
+    return 0;
+}
