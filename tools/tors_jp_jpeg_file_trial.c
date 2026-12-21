@@ -33,9 +33,13 @@ static int read_file(const char *path, uint8_t **data, size_t *size) {
         return 0;
     }
     got = fread(buffer, 1U, *size, f);
-    if (got != *size || ferror(f) || fclose(f) != 0) {
-        free(buffer);
-        return 0;
+    {
+        int failed = got != *size || ferror(f);
+        if (fclose(f) != 0) failed = 1;
+        if (failed) {
+            free(buffer);
+            return 0;
+        }
     }
     *data = buffer;
     return 1;
@@ -85,7 +89,7 @@ int main(int argc, char **argv) {
         fprintf(stderr, "Cannot read %s: %s\n", argv[1], strerror(errno));
         goto done;
     }
-    if (original_size > (SIZE_MAX - 64U) / 5U) {
+    if (original_size > (SIZE_MAX - 128U) / 6U) {
         fprintf(stderr, "Input too large for bounded working buffers.\n");
         goto done;
     }
