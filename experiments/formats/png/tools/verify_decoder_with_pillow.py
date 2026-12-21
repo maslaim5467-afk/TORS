@@ -93,7 +93,8 @@ def main():
 
     png_path = Path(sys.argv[1])
     decoded_path = Path(sys.argv[2])
-    header = png_path.read_bytes()[:29]
+    with png_path.open("rb") as source:
+        header = source.read(29)
     if len(header) != 29 or header[:8] != b"\x89PNG\r\n\x1a\n" or header[12:16] != b"IHDR":
         raise SystemExit("invalid or truncated PNG header")
 
