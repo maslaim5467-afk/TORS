@@ -1170,3 +1170,52 @@ The real comparison covers the six listed 32×32 PNG Suite samples only.
 It does not establish all valid PNG combinations, every tRNS/alpha case,
 or all ancillary-chunk behavior. No compression ratio or network saving is
 claimed.
+
+
+## Experiment 19 — PNG decoder AddressSanitizer and UndefinedBehaviorSanitizer
+
+### Purpose
+
+Run the PNG inspector and both decoder paths under memory and undefined
+behavior instrumentation, first with synthetic tests and then with a broader
+set of real PNG samples. This is a hardening step before compression work.
+
+### Method
+
+- Separate Debug build with `-fsanitize=address,undefined`.
+- `-fno-omit-frame-pointer` enabled.
+- AddressSanitizer leak detection enabled.
+- ASan and UBSan halt on first report.
+- Both PNG unit-test executables run under instrumentation.
+- Sanitizer-built inspector, packed scanline CLI, and RGBA8 CLI run against
+  ten real PNG inputs, including the 21.9 MB RGB reference, Adam7 profiles,
+  palette samples, and tRNS transparency samples.
+
+### Observed result — 2026-12-21
+
+- Sanitizer build: **PASS**.
+- PNG inspector/decoder unit tests: **PASS**.
+- Real reference-image comparison: **PASS**.
+- PNG Suite packed scanline comparisons: **PASS**.
+- Six RGBA8 Pillow comparisons: **PASS**.
+- Ten real files executed through the sanitizer-built tools: **PASS**.
+- ASan findings: none.
+- UBSan findings: none.
+- LeakSanitizer findings: none.
+
+The full method and reproducible run links are in
+[PNG sanitizer validation report](formats/png/decoder/sanitizer-validation-001.md).
+
+Dedicated PNG workflow
+[50813339602](https://github.com/maslaim5467-afk/TORS/actions/runs/50813339602)
+and repository-wide C17 workflow
+[50813339618](https://github.com/maslaim5467-afk/TORS/actions/runs/50813339618)
+both completed successfully for commit
+`d2f6739fd3b66f2b68d178d12efd6567da3d8fd7`.
+
+### Limits
+
+This is dynamic-analysis evidence for the tested cases on one hosted Linux
+environment. It is not a formal proof of memory safety and does not replace
+fuzzing, malformed-input corpus expansion, or testing on other compilers and
+architectures. No compression ratio or network saving is claimed.
