@@ -69,6 +69,41 @@ jobs:
             --output build/pngsuite/basi3p04.png
           test "$(git hash-object build/pngsuite/basi3p04.png)" = "b4e888e2477d4fbaa3c8ed16a8007d40e58cd52c"
           sha256sum build/pngsuite/basi3p04.png
+          curl --fail --location --silent --show-error \
+            https://raw.githubusercontent.com/gagern/pngjs2/7f456bacda07112e5047965cb4a0dfe1325c2190/test/in/basi0g01.png \
+            --output build/pngsuite/basi0g01.png
+          test "$(git hash-object build/pngsuite/basi0g01.png)" = "556fa72704084920c07066054bb57adc5a250b27"
+          sha256sum build/pngsuite/basi0g01.png
+          curl --fail --location --silent --show-error \
+            https://raw.githubusercontent.com/gagern/pngjs2/7f456bacda07112e5047965cb4a0dfe1325c2190/test/in/basi0g02.png \
+            --output build/pngsuite/basi0g02.png
+          test "$(git hash-object build/pngsuite/basi0g02.png)" = "ce09821ef101b65b2aa653931416c72923ccab09"
+          sha256sum build/pngsuite/basi0g02.png
+          curl --fail --location --silent --show-error \
+            https://raw.githubusercontent.com/gagern/pngjs2/7f456bacda07112e5047965cb4a0dfe1325c2190/test/in/basi0g08.png \
+            --output build/pngsuite/basi0g08.png
+          test "$(git hash-object build/pngsuite/basi0g08.png)" = "faed8bec445f282d68534af38ceb4006a55c3e86"
+          sha256sum build/pngsuite/basi0g08.png
+          curl --fail --location --silent --show-error \
+            https://raw.githubusercontent.com/gagern/pngjs2/7f456bacda07112e5047965cb4a0dfe1325c2190/test/in/basi2c08.png \
+            --output build/pngsuite/basi2c08.png
+          test "$(git hash-object build/pngsuite/basi2c08.png)" = "2aab44d42b23d59d48601b109a795d9ba70d6ab8"
+          sha256sum build/pngsuite/basi2c08.png
+          curl --fail --location --silent --show-error \
+            https://raw.githubusercontent.com/gagern/pngjs2/7f456bacda07112e5047965cb4a0dfe1325c2190/test/in/basi3p02.png \
+            --output build/pngsuite/basi3p02.png
+          test "$(git hash-object build/pngsuite/basi3p02.png)" = "bb16b44b30907b832b678a3b441278df340edb9f"
+          sha256sum build/pngsuite/basi3p02.png
+          curl --fail --location --silent --show-error \
+            https://raw.githubusercontent.com/gagern/pngjs2/7f456bacda07112e5047965cb4a0dfe1325c2190/test/in/basi3p08.png \
+            --output build/pngsuite/basi3p08.png
+          test "$(git hash-object build/pngsuite/basi3p08.png)" = "50a6d1cac7a111d53cd3aec0d35dc4d09311baab"
+          sha256sum build/pngsuite/basi3p08.png
+          curl --fail --location --silent --show-error \
+            https://raw.githubusercontent.com/gagern/pngjs2/7f456bacda07112e5047965cb4a0dfe1325c2190/test/in/basi4a08.png \
+            --output build/pngsuite/basi4a08.png
+          test "$(git hash-object build/pngsuite/basi4a08.png)" = "398132be5faadf83e159ac59c212213bcd43a894"
+          sha256sum build/pngsuite/basi4a08.png
 
       - name: Decode real PNG Suite Adam7 sample and compare with Pillow
         run: |
@@ -80,7 +115,7 @@ jobs:
 
       - name: Compare Adam7 grayscale and palette profiles with Pillow
         run: |
-          for sample in basi0g04 basi0g16 basi3p04; do
+          for sample in basi0g01 basi0g02 basi0g04 basi0g08 basi0g16 basi2c08 basi3p02 basi3p04 basi3p08 basi4a08; do
             ./build/bin/tors-format-png-inspect "build/pngsuite/${sample}.png"
             ./build/bin/tors-format-png-decode-file \
               "build/pngsuite/${sample}.png" "build/${sample}.scanlines"
