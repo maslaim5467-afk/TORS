@@ -176,3 +176,21 @@ jobs:
             python3 experiments/formats/png/tools/verify_rgba8_with_pillow.py \
               "build/pngsuite/${sample}.png" "build/${sample}.rgba"
           done
+
+      - name: Decode real PNG samples under AddressSanitizer and UndefinedBehaviorSanitizer
+        env:
+          ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+        run: |
+          for sample in archive-cc0 basi6a08 basi0g04 basi0g16 basi3p04 tp0n0g08 tp0n2c08 tp0n3p08 tp1n3p08 basi4a08; do
+            if [ "$sample" = "archive-cc0" ]; then
+              input="experiments/formats/png/corpus/archive-cc0.png"
+            else
+              input="build/pngsuite/${sample}.png"
+            fi
+            ./build-sanitize/bin/tors-format-png-inspect "$input"
+            ./build-sanitize/bin/tors-format-png-decode-file \
+              "$input" "build-sanitize/${sample}.scanlines"
+            ./build-sanitize/bin/tors-format-png-decode-rgba8-file \
+              "$input" "build-sanitize/${sample}.rgba"
+          done
