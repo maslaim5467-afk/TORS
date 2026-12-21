@@ -99,8 +99,10 @@ tors_png_status tors_png_inspect(const uint8_t *data, size_t size,
         }
 
         if (memcmp(type, "PLTE", 4U) == 0) {
-            if (seen_plte || seen_idat || length == 0U ||
-                length > 768U || (length % 3U) != 0U ||
+            if (seen_plte || seen_idat ||
+                (seen_trns && report->color_type == 2U) ||
+                length == 0U || length > 768U ||
+                (length % 3U) != 0U ||
                 report->color_type == 0U || report->color_type == 4U)
                 return TORS_PNG_BAD_CHUNK_ORDER;
             if (report->color_type == 3U &&
