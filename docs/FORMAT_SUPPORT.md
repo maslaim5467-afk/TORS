@@ -15,6 +15,7 @@ universal guarantees for every file with the same extension.
 |---|---|---|---|
 | **RAW12 packed (12-bit, big-endian pairs)** | Unprocessed camera sensor samples stored as 12-bit values, with two samples packed into every three bytes. | **Experimentally supported — TORS-R12A** | A real 3280 × 3280 Lytro RAW sample was encoded and reconstructed exactly. The complete representation, including its unchanged JSON metadata sidecar, was 28.533% smaller than the original in that experiment. |
 | **JPEG (baseline and progressive samples)** | A common compressed image format used by cameras, websites, and phones. | **Tested — no TORS JPEG codec support yet** | Lossless generic compression and JPEG representation/metadata experiments were run. Results were sample-dependent; some candidates were unchanged or larger. No general JPEG size-reduction capability is claimed. |
+| **PNG (Portable Network Graphics)** | A lossless image format commonly used for screenshots, graphics, icons, and images with transparency. | **Planned — not yet tested; no TORS PNG codec support** | Added to the research queue. No TORS PNG parser, protocol, codec, or experimental result is claimed yet. |
 
 ## Current supported format: RAW12
 
