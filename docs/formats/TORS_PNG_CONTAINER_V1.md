@@ -68,8 +68,10 @@ A v1.0 decoder must:
 
 ## Current implementation scope
 
-The initial C17 implementation uses zlib's GZIP wrapper at best compression
-and a RAW fallback. It is intended to establish versioning, framing,
+The initial C17 implementation uses zlib's GZIP wrapper (DEFLATE level 3,
+maximum zlib memory level) and a RAW fallback. The selected encoder settings
+are implementation parameters, not wire-format requirements. It is intended
+to establish versioning, framing,
 byte-order, length checks, checksums, and exact fallback behavior before
 adding image-domain coding tools.
 

@@ -78,8 +78,8 @@ static tors_png_container_status gzip_compress(
     }
 
     memset(&stream, 0, sizeof(stream));
-    result = deflateInit2(&stream, Z_BEST_COMPRESSION, Z_DEFLATED,
-        MAX_WBITS + 16, 8, Z_DEFAULT_STRATEGY);
+    result = deflateInit2(&stream, 3, Z_DEFLATED,
+        MAX_WBITS + 16, MAX_MEM_LEVEL, Z_DEFAULT_STRATEGY);
     if (result != Z_OK) {
         return result == Z_MEM_ERROR ? TORS_PNG_CONTAINER_OUT_OF_MEMORY :
             TORS_PNG_CONTAINER_COMPRESSION_ERROR;
