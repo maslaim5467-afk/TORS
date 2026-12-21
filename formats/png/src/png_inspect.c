@@ -41,6 +41,8 @@ tors_png_status tors_png_inspect(const uint8_t *data, size_t size,
     size_t offset = 8U;
     int seen_ihdr = 0;
     int seen_plte = 0;
+    int seen_trns = 0;
+    uint32_t palette_entries = 0U;
     int seen_idat = 0;
     int ended_idat = 0;
     int seen_iend = 0;
@@ -104,7 +106,40 @@ tors_png_status tors_png_inspect(const uint8_t *data, size_t size,
             if (report->color_type == 3U &&
                 length / 3U > (1U << report->bit_depth))
                 return TORS_PNG_BAD_CHUNK_ORDER;
+            palette_entries = length / 3U;
             seen_plte = 1;
+        }
+
+        if (memcmp(type, "tRNS", 4U) == 0) {
+            uint32_t i;
+            if (seen_trns || seen_idat) return TORS_PNG_BAD_CHUNK_ORDER;
+            if (report->color_type == 0U) {
+                uint32_t transparent_sample;
+                if (length != 2U) return TORS_PNG_BAD_CHUNK_ORDER;
+                transparent_sample =
+                    ((uint32_t)payload[0] << 8) | payload[1];
+                if (transparent_sample >=
+                    (report->bit_depth == 16U ? 65536U :
+                        (1U << report->bit_depth)))
+                    return TORS_PNG_BAD_CHUNK_ORDER;
+            } else if (report->color_type == 2U) {
+                if (length != 6U) return TORS_PNG_BAD_CHUNK_ORDER;
+                if (report->bit_depth == 8U) {
+                    for (i = 0U; i < 6U; i += 2U) {
+                        uint32_t sample =
+                            ((uint32_t)payload[i] << 8) | payload[i + 1U];
+                        if (sample > 255U)
+                            return TORS_PNG_BAD_CHUNK_ORDER;
+                    }
+                }
+            } else if (report->color_type == 3U) {
+                if (!seen_plte || length == 0U ||
+                    length > palette_entries)
+                    return TORS_PNG_BAD_CHUNK_ORDER;
+            } else {
+                return TORS_PNG_BAD_CHUNK_ORDER;
+            }
+            seen_trns = 1;
         }
 
         if (memcmp(type, "IDAT", 4U) == 0) {
