@@ -99,8 +99,12 @@ transparency-key lengths, `tRNS` on alpha-bearing color types, and indexed
 transparency data longer than the palette. Synthetic C tests currently cover
 2-bit grayscale transparency, RGB transparency keys, indexed palette alpha
 including the opaque default for unspecified entries, gray-alpha conversion,
-and invalid palette indices. These are unit tests; real-image RGBA8 comparison
-against Pillow is the next validation step.
+and invalid palette indices. Real-image RGBA8 comparisons are also recorded for six pinned PNG Suite
+samples: grayscale with tRNS, RGB with tRNS, two indexed-palette transparency
+variants, grayscale-alpha Adam7, and RGBA Adam7. All six 4,096-byte outputs
+matched Pillow exactly. See
+[RGBA8 experiment 001](../../experiments/formats/png/decoder/rgba8-pngsuite-001.md).
+This remains sample-scoped validation, not a claim of complete PNG support.
 
 ### Real reference-image comparison
 
