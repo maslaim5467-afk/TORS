@@ -33,6 +33,13 @@ target_compile_options(tors-format-png-decode-rgba8-file PRIVATE
 )
 set_target_properties(tors-format-png-decode-rgba8-file PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/bin")
 
+add_executable(tors-format-png-decode-rgba16-file tools/png_decode_rgba16_file.c)
+target_link_libraries(tors-format-png-decode-rgba16-file PRIVATE tors-format-png-decoder)
+target_compile_options(tors-format-png-decode-rgba16-file PRIVATE
+    $<$<C_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>
+)
+set_target_properties(tors-format-png-decode-rgba16-file PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/bin")
+
 if(TORS_BUILD_TESTS)
     add_executable(tors-format-png-tests tests/test_png_inspect.c)
     target_link_libraries(tors-format-png-tests PRIVATE tors-format-png-research)
