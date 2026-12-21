@@ -79,12 +79,12 @@ def main():
         restored.unlink()
 
     optimizers = [
-        ("optipng-o7", "optipng", lambda src, dst: ["optipng", "-o7", "-quiet", str(dst)]),
-        ("pngcrush-brute", "pngcrush", lambda src, dst: ["pngcrush", "-q", "-brute", str(src), str(dst)]),
-        ("advpng-4", "advpng", lambda src, dst: ["advpng", "-z", "-4", str(dst)]),
-        ("oxipng-o6", "oxipng", lambda src, dst: ["oxipng", "-o", "6", "--out", str(dst), str(src)]),
+        ("optipng-o7", "optipng", True, lambda src, dst: ["optipng", "-o7", "-quiet", str(dst)]),
+        ("pngcrush-brute", "pngcrush", False, lambda src, dst: ["pngcrush", "-q", "-brute", str(src), str(dst)]),
+        ("advpng-4", "advpng", True, lambda src, dst: ["advpng", "-z", "-4", str(dst)]),
+        ("oxipng-o6", "oxipng", False, lambda src, dst: ["oxipng", "-o", "6", "--out", str(dst), str(src)]),
     ]
-    for name, exe, command in optimizers:
+    for name, exe, in_place, command in optimizers:
         if not shutil.which(exe):
             results.append({"name": name, "family": "png-optimizer", "status": "SKIPPED", "reason": f"{exe} not installed"})
             continue
@@ -92,7 +92,8 @@ def main():
         with tempfile.TemporaryDirectory(prefix="tors-png-") as td:
             for i in range(REPEATS):
                 tmp = Path(td) / f"candidate-{i}.png"
-                shutil.copyfile(SOURCE, tmp)
+                if in_place:
+                    shutil.copyfile(SOURCE, tmp)
                 times.append(run_timed(command(SOURCE, tmp), tmp))
                 if i == REPEATS-1: shutil.copyfile(tmp, final)
         pixels_exact = pixel_signature(final) == source_pixels
