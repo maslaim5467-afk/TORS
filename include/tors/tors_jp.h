@@ -19,7 +19,8 @@ typedef enum tors_jp_status {
     TORS_JP_BUFFER_TOO_SMALL = 2,
     TORS_JP_CORRUPT_CONTAINER = 3,
     TORS_JP_SIZE_OVERFLOW = 4,
-    TORS_JP_END_OF_METADATA = 5
+    TORS_JP_END_OF_METADATA = 5,
+    TORS_JP_INVALID_JPEG = 6
 } tors_jp_status;
 
 /*
