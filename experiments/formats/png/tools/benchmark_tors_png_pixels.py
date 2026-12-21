@@ -81,10 +81,6 @@ def main() -> int:
     for name, encoder, decoder_cmd in methods:
         compressed_runs: list[float] = []
         candidate = b""
-        for _ in range(3):
-            candidate, elapsed = run(encoder, timeout=180)
-            # stdin is supplied below through a separate invocation.
-            del elapsed
         # Capture timed compression with the actual raw pixel payload.
         for _ in range(3):
             start = time.perf_counter()
