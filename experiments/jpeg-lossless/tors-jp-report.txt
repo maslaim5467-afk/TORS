@@ -1,0 +1,13 @@
+TORS-JP real JPEG marker extraction experiment
+input_path=experiments/jpeg-lossless/original.jpg
+original_jpeg_bytes=9747864
+stripped_jpeg_bytes=9723276
+metadata_tlv_bytes=24630
+container_header_bytes=32
+container_total_bytes=9747938
+container_overhead_vs_original_bytes=74
+container_round_trip_exact=PASS
+jpeg_reconstruction_byte_exact=PASS
+sha256_verification=performed_by_workflow_sha256sum
+network_savings=NOT_MEASURED_offline_candidate_created_after_download
+compression_success=NO

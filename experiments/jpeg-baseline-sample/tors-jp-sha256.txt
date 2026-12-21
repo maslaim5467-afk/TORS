@@ -1,0 +1,2 @@
+33a91594ffbd725f22f4a442cc5638863dbfdc282cfebd76e353689954ffc84b  experiments/jpeg-baseline-sample/original.jpg
+33a91594ffbd725f22f4a442cc5638863dbfdc282cfebd76e353689954ffc84b  experiments/jpeg-baseline-sample/restored.jpg

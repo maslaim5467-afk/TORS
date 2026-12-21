@@ -1,0 +1,2 @@
+e8259a4c82d4353d1e59ac896de0b84e6a04d8055136d10c7ddc19c3859a5a2b  experiments/jpeg-lossless/original.jpg
+e8259a4c82d4353d1e59ac896de0b84e6a04d8055136d10c7ddc19c3859a5a2b  experiments/jpeg-lossless/restored.jpg

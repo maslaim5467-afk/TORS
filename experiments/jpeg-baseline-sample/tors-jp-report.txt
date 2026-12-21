@@ -1,0 +1,13 @@
+TORS-JP real JPEG marker extraction experiment
+input_path=experiments/jpeg-baseline-sample/original.jpg
+original_jpeg_bytes=83261
+stripped_jpeg_bytes=83243
+metadata_tlv_bytes=32
+container_header_bytes=32
+container_total_bytes=83307
+container_overhead_vs_original_bytes=46
+container_round_trip_exact=PASS
+jpeg_reconstruction_byte_exact=PASS
+sha256_verification=performed_by_workflow_sha256sum
+network_savings=NOT_MEASURED_offline_candidate_created_after_download
+compression_success=NO
