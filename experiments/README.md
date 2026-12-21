@@ -635,3 +635,72 @@ original JPEG.
 The current parser is an experimental JPEG marker-stream parser. Two real
 images provide initial integration evidence, not proof of compatibility with
 all JPEG coding processes, application-specific metadata, or malformed files.
+
+
+## Experiment 13 — TORS-R12A adaptive RAW predictor and Rice codec
+
+### Hypothesis
+
+The fixed TORS-R12 predictor uses one median-edge predictor and one varint
+representation for every sample. This can be inefficient when local RAW regions
+have different spatial structure. TORS-R12A tests a block-adaptive alternative:
+choose a predictor and a Rice parameter independently for each 16x16 block.
+
+### Algorithm
+
+For each block, the encoder evaluates four reversible predictors on the four
+Bayer-parity planes:
+
+1. Same-parity left neighbour.
+2. Same-parity upper neighbour.
+3. Rounded mean of left and upper neighbours.
+4. Median-edge predictor using left, upper, and upper-left neighbours.
+
+Missing edge neighbours use the available predictor neighbour, or zero when
+neither exists. Signed residuals are ZigZag mapped. For each predictor, Rice
+parameters 0 through 13 are evaluated using the exact bit cost. The block uses
+the lowest-byte-cost Rice representation only when it is strictly smaller than
+packed 12-bit samples for that block. Otherwise it stores the samples directly
+as packed 12-bit values.
+
+Each block begins with one control byte (predictor mode and Rice parameter).
+The stream has a 16-byte versioned header containing dimensions and tile size.
+Payload bits are MSB-first; each block is zero-padded to the next byte boundary.
+The decoder validates the header, mode, parameter, padding, residual range,
+dimensions, and exact end-of-stream.
+
+### Implementation
+
+- API: \`include/tors/tors_r12a.h\`
+- C17 implementation: \`src/tors_r12a.c\`
+- Tests: \`tests/test_r12a.c\`
+- Synthetic benchmark: \`tools/tors_r12a_trial.c\`
+- Executable: \`tors-r12a-trial\`
+
+TORS-R12 remains unchanged for backward comparison. R12A is a separate format
+and must not be confused with the previous R12 varint stream.
+
+### Acceptance and fallback
+
+Exact sample reconstruction is mandatory. The benchmark compares the complete
+R12A stream, including its 16-byte header and per-block control bytes, against
+the theoretical packed 12-bit payload size. It also compares against the
+previous R12 varint transform.
+
+At the caller level, the original packed RAW representation must be retained
+whenever the complete R12A candidate is not strictly smaller. This avoids
+expanding incompressible data. A codec result that reconstructs exactly but is
+larger is a correctness pass, not a compression success.
+
+### Current scope and limitations
+
+The first benchmark is synthetic and in-memory: smooth gradients, piecewise
+edges, and deterministic noise at 256x256 pixels. It does not yet test the
+previously identified 3280x3280 real RAW sample. That sample's packed byte
+layout and endian convention must be verified before an end-to-end file test.
+The R12A stream also does not yet include a complete RAW file container,
+camera metadata, or cryptographic integrity field.
+
+No mobile-network saving is claimed. The encoded candidate must be selected
+before transmission, and later transfer testing must count the complete bytes
+crossing the relevant network boundary.

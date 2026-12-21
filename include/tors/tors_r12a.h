@@ -1,0 +1,58 @@
+#ifndef TORS_R12A_H
+#define TORS_R12A_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef enum tors_r12a_status {
+    TORS_R12A_OK = 0,
+    TORS_R12A_INVALID_ARGUMENT = 1,
+    TORS_R12A_BUFFER_TOO_SMALL = 2,
+    TORS_R12A_CORRUPT_STREAM = 3,
+    TORS_R12A_VALUE_OUT_OF_RANGE = 4
+} tors_r12a_status;
+
+/*
+ * TORS-R12A v1: adaptive block predictor + signed residual + Rice coding.
+ *
+ * Input is one unpacked uint16_t sample per pixel, row-major, with values
+ * limited to 0..4095. Blocks are 16x16 (partial edge blocks are supported).
+ * Each block independently selects one of four reversible predictors and a
+ * Rice parameter. If Rice coding is not smaller than packed 12-bit samples
+ * for that block, the block is stored as packed 12-bit values instead.
+ *
+ * The stream has a 16-byte header. Width and height are also supplied to the
+ * decoder and must match the header. All multi-byte header fields are LE.
+ * The API uses caller-owned buffers and performs no dynamic allocation.
+ *
+ * This is a research codec prototype. Callers must compare the complete
+ * encoded_size with the original packed representation and retain the
+ * original when the candidate is not smaller.
+ */
+tors_r12a_status tors_r12a_encode(
+    const uint16_t *samples,
+    size_t width,
+    size_t height,
+    uint8_t *output,
+    size_t output_capacity,
+    size_t *output_size
+);
+
+tors_r12a_status tors_r12a_decode(
+    const uint8_t *encoded,
+    size_t encoded_size,
+    size_t width,
+    size_t height,
+    uint16_t *samples,
+    size_t sample_capacity
+);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

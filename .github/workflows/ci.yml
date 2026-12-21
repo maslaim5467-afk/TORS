@@ -49,5 +49,8 @@ jobs:
       - name: Test
         run: ctest --test-dir build --output-on-failure
 
+      - name: Run adaptive RAW synthetic benchmark
+        run: ./build/tors-r12a-trial
+
       - name: Run transfer comparison example
         run: ./build/tors-lab 1000000 650000
