@@ -23,6 +23,12 @@ static size_t append_chunk(uint8_t *out, size_t offset, const char type[4],
     return offset + 12U + length;
 }
 
+static void refresh_ihdr_crc(uint8_t *png) {
+    uLong crc = crc32(0L, Z_NULL, 0);
+    crc = crc32(crc, png + 12U, 17U);
+    put_be32(png + 29U, (uint32_t)crc);
+}
+
 static size_t make_png(uint8_t *out) {
     static const uint8_t signature[8] =
         {0x89U, 0x50U, 0x4eU, 0x47U, 0x0dU, 0x0aU, 0x1aU, 0x0aU};
@@ -44,6 +50,7 @@ int main(void) {
     uint8_t png[128];
     size_t size = make_png(png);
     tors_png_report report;
+
     if (tors_png_inspect(png, size, &report) != TORS_PNG_OK ||
         report.width != 2U || report.height != 3U ||
         report.bit_depth != 8U || report.color_type != 2U ||
@@ -51,16 +58,39 @@ int main(void) {
         fprintf(stderr, "valid PNG structure test failed\n");
         return 1;
     }
+
     png[29] ^= 0x01U;
     if (tors_png_inspect(png, size, &report) != TORS_PNG_BAD_CRC) {
         fprintf(stderr, "CRC rejection test failed\n");
         return 1;
     }
+
     size = make_png(png);
     if (tors_png_inspect(png, size - 1U, &report) != TORS_PNG_TRUNCATED) {
         fprintf(stderr, "truncation rejection test failed\n");
         return 1;
     }
+
+    size = make_png(png);
+    png[24U] = 4U; /* Illegal bit depth for truecolor (color type 2). */
+    refresh_ihdr_crc(png);
+    if (tors_png_inspect(png, size, &report) != TORS_PNG_BAD_IHDR) {
+        fprintf(stderr, "illegal IHDR bit-depth test failed\n");
+        return 1;
+    }
+
+    size = make_png(png);
+    memcpy(png + 37U, "ABcD", 4U); /* Reserved bit set in third type byte. */
+    {
+        uLong crc = crc32(0L, Z_NULL, 0);
+        crc = crc32(crc, png + 37U, 6U);
+        put_be32(png + 43U, (uint32_t)crc);
+    }
+    if (tors_png_inspect(png, size, &report) != TORS_PNG_BAD_CHUNK_ORDER) {
+        fprintf(stderr, "invalid chunk-type test failed\n");
+        return 1;
+    }
+
     puts("TORS PNG inspector tests: PASS");
     return 0;
 }
