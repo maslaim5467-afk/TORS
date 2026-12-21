@@ -812,3 +812,39 @@ This is an offline file-compression comparison, not a network-saving result.
 A real transfer saving requires the winning representation to be selected
 before the data crosses the metered connection. One RAW fixture is not enough
 to generalize across sensor layouts, cameras, or packed-RAW conventions.
+
+### Observed results — 2026-12-21
+
+GitHub Actions run [50792823556](https://github.com/maslaim5467-afk/TORS/actions/runs/50792823556)
+completed successfully. All candidates passed exact decompression checks and
+the RAW sample plus metadata sidecar were included in each total.
+
+| Method | Encoded RAW bytes | RAW + unchanged JSON bytes | Reduction vs original total |
+|---|---:|---:|---:|
+| Original packed RAW | 16,137,600 | 16,140,413 | 0% |
+| TORS-R12A | 11,554,014 | 11,556,827 | **28.398%** |
+| zlib level 9 | 14,739,425 | 14,742,238 | 8.663% |
+| Zstandard level 1 | 14,808,469 | 14,811,282 | 8.239% |
+| Zstandard level 3 | 14,823,381 | 14,826,194 | 8.151% |
+| Zstandard level 9 | 14,520,642 | 14,523,455 | 10.031% |
+| Zstandard level 19 | 13,836,663 | 13,839,476 | 14.256% |
+
+On this sample, TORS-R12A produced a complete representation **2,282,649 bytes
+(16.494%) smaller** than the best Zstandard candidate, level 19. The JSON
+metadata sidecar was unchanged and counted equally for all methods.
+
+All zlib and Zstandard outputs decompressed exactly to the original packed RAW
+bytes. TORS-R12A reconstructed the original 12-bit samples and repacked to the
+same byte stream; the original and reconstructed SHA-256 values matched:
+\`98adcc2ba507c3e2ed2861a43e853e121d45ff708d20bbc9e8b3a5064577340b\`.
+
+CPU times on the hosted CI runner were approximately 1.375 s encode / 0.176 s
+decode for R12A, 0.507 s encode / 0.090 s decode for zlib level 9, and 4.986 s
+encode / 0.032 s decode for Zstandard level 19. These timings are machine- and
+build-specific and are not mobile-device performance measurements.
+
+This is strong evidence for the tested Lytro frame, not a general result across
+camera RAW formats. The next algorithmic experiment should tune R12A's block
+size and predictor-selection strategy over more real RAW samples, while
+preserving strict whole-file fallback and exact reconstruction.
+
