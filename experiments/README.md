@@ -1080,3 +1080,93 @@ The synthetic conversion tests are not yet an independent real-image
 comparison. A real PNG corpus with palette transparency and alpha-bearing
 profiles must be compared against Pillow before broad RGBA8 compatibility is
 claimed. No compression ratio or network saving is claimed.
+
+
+## Experiment 18 — TORS-PNG RGBA8 conversion and transparency handling
+
+### Purpose
+
+Add a display-oriented pixel conversion layer without changing the existing
+packed scanline decoder. The new API expands PNG source samples into a tightly
+packed RGBA8 raster and applies the PNG transparency mechanisms supported by
+the core PNG color types.
+
+### Implementation
+
+- API: `tors_png_decode_rgba8()` in
+  `formats/png/include/tors/formats/png/png_decode.h`
+- Implementation: `formats/png/src/png_decode.c`
+- Structural validation: `formats/png/src/png_inspect.c`
+- Synthetic C tests: `formats/png/tests/test_png_decode.c`
+- Inspector tests: `formats/png/tests/test_png_inspect.c`
+- RGBA8 command-line tool: `formats/png/tools/png_decode_rgba8_file.c`
+- Independent verifier: `experiments/formats/png/tools/verify_rgba8_with_pillow.py`
+
+### Implemented behavior
+
+- Grayscale samples at legal bit depths are expanded to 8-bit RGB channels.
+- Truecolor RGB samples are copied/scaled to RGBA8.
+- Indexed samples are expanded through PLTE.
+- Palette alpha values are applied from tRNS; entries beyond the tRNS
+  payload default to fully opaque.
+- Grayscale and truecolor tRNS keys set matching pixels fully transparent.
+- Gray-alpha and RGBA inputs preserve their alpha channels.
+- 16-bit samples are rounded to 8-bit using
+  `(sample × 255 + 32767) / 65535`.
+- Invalid palette indices are rejected instead of reading outside PLTE.
+- Inspector checks tRNS uniqueness, placement, legal color-type usage,
+  transparency-key lengths, grayscale/RGB key ranges, indexed transparency
+  length relative to PLTE, and PLTE-before-tRNS order when PLTE is present.
+
+### Synthetic validation
+
+The C tests include:
+- 2-bit grayscale expansion with a matching transparent sample;
+- RGB8 tRNS key matching;
+- indexed palette expansion with opaque, partial, and fully transparent
+  entries, plus default opacity for entries omitted from tRNS;
+- gray-alpha conversion;
+- 16-bit grayscale conversion and transparent-key matching;
+- RGBA8 output-size query and insufficient-capacity behavior;
+- invalid palette-index rejection;
+- inspector rejection of malformed, duplicate, forbidden, and misordered
+  tRNS chunks.
+
+### Real-image validation
+
+The PNG workflow compares TORS RGBA8 output against Pillow's
+`convert("RGBA")` output for six pinned PNG Suite samples. Every one of the
+24,576 output bytes matched exactly across the six files.
+
+| Sample | Profile | RGBA8 bytes | Result |
+|---|---|---:|---|
+| `tp0n0g08.png` | 8-bit grayscale + tRNS | 4,096 | **PASS** |
+| `tp0n2c08.png` | 8-bit RGB + tRNS | 4,096 | **PASS** |
+| `tp0n3p08.png` | 8-bit indexed palette + tRNS | 4,096 | **PASS** |
+| `tp1n3p08.png` | 8-bit indexed palette + tRNS variant | 4,096 | **PASS** |
+| `basi4a08.png` | 8-bit grayscale-alpha, Adam7 | 4,096 | **PASS** |
+| `basi6a08.png` | 8-bit RGBA, Adam7 | 4,096 | **PASS** |
+
+Input provenance, source hashes, output hashes, and exact comparison details
+are recorded in
+[RGBA8 PNG Suite report](formats/png/decoder/rgba8-pngsuite-001.md).
+
+The dedicated PNG workflow
+[50812615956](https://github.com/maslaim5467-afk/TORS/actions/runs/50812615956)
+and C17 workflow
+[50812616029](https://github.com/maslaim5467-afk/TORS/actions/runs/50812616029)
+both completed successfully for commit
+`af9ccdf63155bbf2b5ec6eacc202fba336a39ae0`.
+
+### Scope
+
+This increment adds RGBA8 conversion but does not add ICC/color-profile
+management, gamma correction, chromaticity handling, or a PNG encoder.
+Sixteen-bit input is intentionally reduced to 8-bit by the documented
+rounding formula. The packed scanline API remains the exact representation
+path when callers need source sample depth and byte order preserved.
+
+The real comparison covers the six listed 32×32 PNG Suite samples only.
+It does not establish all valid PNG combinations, every tRNS/alpha case,
+or all ancillary-chunk behavior. No compression ratio or network saving is
+claimed.
