@@ -50,6 +50,27 @@ static size_t chunk(uint8_t *p, size_t n, const char *type,
 
 /* A 2x2 RGB8 image with two IDAT chunks. The two rows exercise all
    predictor dependencies, including left, up, and upper-left bytes. */
+
+static size_t insert_chunk_before_idat(uint8_t *png, size_t png_size,
+    const char *type, const uint8_t *payload, uint32_t length) {
+    uint8_t temporary[4096];
+    size_t offset = 8U, inserted;
+    while (offset + 12U <= png_size) {
+        uint32_t chunk_length = ((uint32_t)png[offset] << 24) |
+            ((uint32_t)png[offset + 1U] << 16) |
+            ((uint32_t)png[offset + 2U] << 8) | png[offset + 3U];
+        if (memcmp(png + offset + 4U, "IDAT", 4U) == 0) break;
+        offset += (size_t)chunk_length + 12U;
+    }
+    if (offset + 12U > png_size ||
+        png_size + (size_t)length + 12U > sizeof(temporary)) return 0U;
+    memcpy(temporary, png, offset);
+    inserted = chunk(temporary, offset, type, payload, length);
+    memcpy(temporary + inserted, png + offset, png_size - offset);
+    memcpy(png, temporary, inserted + png_size - offset);
+    return inserted + png_size - offset;
+}
+
 static size_t rgb_2x2_fixture(uint8_t *png, uint8_t first_filter,
     uint8_t second_filter) {
     static const uint8_t pixels[12] = {
@@ -461,6 +482,108 @@ int main(void) {
         CHECK(status == TORS_PNG_DECODE_OK);
         CHECK(required == sizeof(pixels));
         CHECK(memcmp(output, pixels, sizeof(pixels)) == 0);
+    }
+
+
+    /* RGBA8 conversion expands low-bit grayscale and applies grayscale tRNS. */
+    {
+        static const uint8_t packed_gray[1] = {0x1bU};
+        static const uint8_t filters[1] = {0U};
+        static const uint8_t trns[2] = {0U, 2U};
+        static const uint8_t expected_rgba[16] = {
+            0U, 0U, 0U, 255U, 85U, 85U, 85U, 255U,
+            170U, 170U, 170U, 0U, 255U, 255U, 255U, 255U
+        };
+        size_t rgba_required = 0U;
+        png_size = generic_fixture(png, 4U, 1U, 2U, 0U, 1U, 0U,
+            packed_gray, filters);
+        CHECK(png_size != 0U);
+        png_size = insert_chunk_before_idat(png, png_size, "tRNS",
+            trns, sizeof(trns));
+        CHECK(png_size != 0U);
+        status = tors_png_decode_rgba8(png, png_size, output,
+            sizeof(output), &rgba_required, NULL);
+        CHECK(status == TORS_PNG_DECODE_OK);
+        CHECK(rgba_required == sizeof(expected_rgba));
+        CHECK(memcmp(output, expected_rgba, sizeof(expected_rgba)) == 0);
+    }
+
+    /* RGB tRNS matches the raw color triplet before RGBA8 conversion. */
+    {
+        static const uint8_t pixels[6] = {
+            255U, 0U, 0U, 0U, 255U, 0U
+        };
+        static const uint8_t filters[1] = {0U};
+        static const uint8_t trns[6] = {0U, 0U, 0U, 255U, 0U, 255U};
+        static const uint8_t expected_rgba[8] = {
+            255U, 0U, 0U, 255U, 0U, 255U, 0U, 0U
+        };
+        size_t rgba_required = 0U;
+        png_size = generic_fixture(png, 2U, 1U, 8U, 2U, 3U, 0U,
+            pixels, filters);
+        CHECK(png_size != 0U);
+        png_size = insert_chunk_before_idat(png, png_size, "tRNS",
+            trns, sizeof(trns));
+        CHECK(png_size != 0U);
+        status = tors_png_decode_rgba8(png, png_size, output,
+            sizeof(output), &rgba_required, NULL);
+        CHECK(status == TORS_PNG_DECODE_OK);
+        CHECK(rgba_required == sizeof(expected_rgba));
+        CHECK(memcmp(output, expected_rgba, sizeof(expected_rgba)) == 0);
+    }
+
+    /* Indexed palette expansion applies partial tRNS alpha and defaults to opaque. */
+    {
+        static const uint8_t indices[2] = {0x01U, 0x23U};
+        static const uint8_t filters[1] = {0U};
+        static const uint8_t trns[3] = {255U, 64U, 0U};
+        static const uint8_t expected_rgba[16] = {
+            0U, 0U, 0U, 255U, 85U, 85U, 85U, 64U,
+            170U, 170U, 170U, 0U, 255U, 255U, 255U, 255U
+        };
+        size_t rgba_required = 0U;
+        png_size = generic_fixture(png, 4U, 1U, 4U, 3U, 1U, 0U,
+            indices, filters);
+        CHECK(png_size != 0U);
+        png_size = insert_chunk_before_idat(png, png_size, "tRNS",
+            trns, sizeof(trns));
+        CHECK(png_size != 0U);
+        status = tors_png_decode_rgba8(png, png_size, output,
+            sizeof(output), &rgba_required, NULL);
+        CHECK(status == TORS_PNG_DECODE_OK);
+        CHECK(rgba_required == sizeof(expected_rgba));
+        CHECK(memcmp(output, expected_rgba, sizeof(expected_rgba)) == 0);
+    }
+
+    /* Gray-alpha samples become RGBA8 with alpha retained. */
+    {
+        static const uint8_t pixels[4] = {10U, 128U, 200U, 64U};
+        static const uint8_t filters[1] = {0U};
+        static const uint8_t expected_rgba[8] = {
+            10U, 10U, 10U, 128U, 200U, 200U, 200U, 64U
+        };
+        size_t rgba_required = 0U;
+        png_size = generic_fixture(png, 2U, 1U, 8U, 4U, 2U, 0U,
+            pixels, filters);
+        CHECK(png_size != 0U);
+        status = tors_png_decode_rgba8(png, png_size, output,
+            sizeof(output), &rgba_required, NULL);
+        CHECK(status == TORS_PNG_DECODE_OK);
+        CHECK(rgba_required == sizeof(expected_rgba));
+        CHECK(memcmp(output, expected_rgba, sizeof(expected_rgba)) == 0);
+    }
+
+    /* Indexed sample values outside the PLTE range are rejected. */
+    {
+        static const uint8_t index[1] = {255U};
+        static const uint8_t filters[1] = {0U};
+        size_t rgba_required = 0U;
+        png_size = generic_fixture(png, 1U, 1U, 8U, 3U, 1U, 0U,
+            index, filters);
+        CHECK(png_size != 0U);
+        status = tors_png_decode_rgba8(png, png_size, output,
+            sizeof(output), &rgba_required, NULL);
+        CHECK(status == TORS_PNG_DECODE_INVALID_PNG);
     }
 
     puts("PNG scanline decoder tests passed");
