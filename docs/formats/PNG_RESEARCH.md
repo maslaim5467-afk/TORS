@@ -1,6 +1,6 @@
 # TORS-PNG — Research Module
 
-**Status:** Research prototype: structural inspector and limited scanline decoder; no TORS PNG compression codec.  
+**Status:** Research prototype: structural inspector, packed/RGBA decoders, and TORS-PNG v1.0 byte-preserving container; no PNG-specific pixel-domain codec.  
 **Language baseline:** C17.
 
 ## Purpose
@@ -9,8 +9,9 @@ This module begins format-specific PNG research inside the TORS system. Its
 inspector validates the PNG container, reports IHDR/IDAT information, and
 checks chunk CRCs and selected structural constraints. A separate decoder library reconstructs non-interlaced and Adam7-interlaced
 packed raster scanlines and converts decoded pixels to RGBA8 or RGBA16;
-color management, recompression, and a TORS transfer protocol remain
-unimplemented.
+color management and PNG-specific pixel-domain recompression remain
+unimplemented. A first versioned byte-preserving transfer envelope is now under
+validation.
 
 ## Current module
 
@@ -23,13 +24,17 @@ unimplemented.
 - Packed scanline file tool: `formats/png/tools/png_decode_file.c`
 - RGBA8 file tool: `formats/png/tools/png_decode_rgba8_file.c`
 - RGBA16 file tool: `formats/png/tools/png_decode_rgba16_file.c`
+- Container library: `formats/png/src/png_container.c`
+- Container API: `formats/png/include/tors/formats/png/png_container.h`
+- Container file tool: `formats/png/tools/png_container_file.c`
 - Packed verifier: `experiments/formats/png/tools/verify_decoder_with_pillow.py`
 - RGBA8 verifier: `experiments/formats/png/tools/verify_rgba8_with_pillow.py`
 - RGBA16 verifier: `experiments/formats/png/tools/verify_rgba16_with_pillow.py`
 - Tests: `formats/png/tests/test_png_inspect.c`
-- Build targets: `tors-format-png-research`, `tors-format-png-decoder`
+- Build targets: `tors-format-png-research`, `tors-format-png-decoder`, `tors-format-png-container`
 - Tools: `tors-format-png-inspect`, `tors-format-png-decode-file`,
-  `tors-format-png-decode-rgba8-file`, `tors-format-png-decode-rgba16-file`
+  `tors-format-png-decode-rgba8-file`, `tors-format-png-decode-rgba16-file`,
+  `tors-format-png-container-file`
 
 ## Current inspection scope
 
@@ -213,8 +218,9 @@ This is a precision-preserving pixel conversion, not a byte-exact reconstruction
 of the original PNG container: palette expansion, transparency application,
 and color-type normalization intentionally produce RGBA pixels. The packed
 scanline API remains available for preserving source sample representation.
-No TORS PNG encoder, compression protocol, size reduction, or network saving
-is claimed.
+No PNG-specific pixel encoder or image-domain compression ratio is claimed.
+The separately specified TORS-PNG v1.0 byte-preserving envelope is described
+below; its measured reference-image result must be read from its own experiment.
 
 ## Research plan
 
@@ -224,10 +230,12 @@ is claimed.
 3. Validate RGBA8 conversion against independent decoders across real grayscale, truecolor, palette, transparency, and alpha-channel samples. Extend malformed-file coverage and retain packed-scanline exactness tests across the PNG Suite corpus.
 4. Measure existing PNG compression behavior before proposing a new method. The first screening run is recorded in `experiments/formats/png/baselines/report.md` with machine-readable data in `results.json`; it found negligible gains from generic wrappers, no gain from AdvanceCOMP, and a larger PNGCrush output.
 5. Explore reversible filtering/prediction and entropy coding independently.
-6. Specify a versioned TORS-PNG container/protocol only after experiments show
-   which metadata and transformations are needed.
-7. Require exact reconstruction and complete-container size comparisons
-   against the original PNG and established baselines.
+6. Evolve the versioned TORS-PNG envelope using measured payload needs while
+   keeping the container and payload codec independently versioned.
+7. Develop reversible PNG-specific prediction and entropy coding, then compare
+   complete containers against the original PNG and established baselines.
+8. Require exact reconstruction and complete-container size comparisons,
+   including all headers, metadata, indexes, and fallback overhead.
 
 ## Acceptance rules
 
@@ -241,4 +249,28 @@ is claimed.
   before the data crosses the user's metered connection.
 - Results remain scoped to the exact samples and profiles tested.
 
-No compression ratio or network saving is claimed at this stage.
+No general PNG compression ratio or network saving is claimed. The v1.0
+container's reference-image result is sample-specific and offline.
+
+
+## TORS-PNG container v1.0
+
+The first protocol increment is a fixed 36-byte, big-endian envelope. It
+carries the TPNG magic, major/minor version, payload codec identifier, exact
+byte-preservation flag, original and payload lengths, original PNG CRC-32,
+and header CRC-32. Payload codec 0 stores the original PNG bytes unchanged;
+codec 1 stores one GZIP member. The encoder selects GZIP only when the entire
+container, including its 36-byte header, is smaller than the original PNG.
+Otherwise it retains the source as a RAW fallback.
+
+This is deliberately a transport/container prototype, **not** a PNG-specific
+pixel compression codec. It establishes versioning, framing, checksums,
+fallback selection, and byte-exact reconstruction before more advanced image
+coding is introduced. It currently handles one PNG byte stream per container
+and does not extract/rewrite PNG metadata or implement chunk-level transforms.
+
+Specification: [TORS-PNG container v1.0](TORS_PNG_CONTAINER_V1.md)
+
+Reference-image trial: [container v1.0 workflow](../../.github/workflows/png-container-v01.yml)
+and its generated Actions artifact. The result must report the complete
+container size, not only the compressed payload.

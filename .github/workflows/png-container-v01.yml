@@ -1,0 +1,58 @@
+name: TORS-PNG v1.0 container reference trial
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "formats/png/CMakeLists.txt"
+      - "formats/png/include/tors/formats/png/png_container.h"
+      - "formats/png/src/png_container.c"
+      - "formats/png/tools/png_container_file.c"
+      - "formats/png/tests/test_png_container.c"
+      - "experiments/formats/png/tools/run_container_v01_trial.py"
+      - "experiments/formats/png/corpus/archive-cc0.png"
+      - ".github/workflows/png-container-v01.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tors-png-container-v01-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  reference-trial:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake gcc zlib1g-dev libzstd-dev libcurl4-openssl-dev python3
+
+      - name: Configure C17 release build
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build TORS-PNG container and tests
+        run: cmake --build build --parallel --target tors-format-png-container-file tors-format-png-container-tests
+
+      - name: Run C tests
+        run: ctest --test-dir build --output-on-failure -R "tors-format-png-(container|decoder|tests)"
+
+      - name: Run v1.0 on the pinned reference image
+        run: |
+          python3 experiments/formats/png/tools/run_container_v01_trial.py \
+            ./build/bin/tors-format-png-container-file \
+            experiments/formats/png/corpus/archive-cc0.png \
+            experiments/formats/png/container-v01/latest
+
+      - name: Upload protocol report and exact-roundtrip candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: tors-png-container-v01-reference-trial
+          path: experiments/formats/png/container-v01/latest/
+          if-no-files-found: error
+          retention-days: 90
