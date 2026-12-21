@@ -38,3 +38,18 @@ commit. Its Git blob identifier is verified before inspection and decode.
 The file is currently used as a CI fixture and is not duplicated as a
 second committed binary in this repository. The exact pixel comparison is
 recorded in `experiments/formats/png/decoder/adam7-pngsuite-001.md`.
+
+
+The Adam7 CI corpus additionally fetches three profile variants from the same
+pinned PNG Suite revision:
+
+| File | Profile | Size | Git blob SHA-1 | SHA-256 |
+|---|---|---:|---|---|
+| `basi0g04.png` | 32×32, 4-bit grayscale, Adam7 | 247 | `3853273f93e5960e0642ca62f6d6ce7433654928` | `0cce4212157dae7c0f71f5f72cef39cecab3347de455da0ace7de83eebd47849` |
+| `basi0g16.png` | 32×32, 16-bit grayscale, Adam7 | 299 | `a9f28165efd4a6eaab890f3f46eaab0812614046` | `d354026bdd0aa6ed7bedea7c92e5eef2ebbd4854848b8a0a48f562cc71bfe80f` |
+| `basi3p04.png` | 32×32, 4-bit indexed palette, Adam7 | 327 | `b4e888e2477d4fbaa3c8ed16a8007d40e58cd52c` | `78890ee2c4da71e460b5a1527efe7dc17d673ebe997f49ca1b4dcd7347d21e56` |
+
+These three binaries are fetched at test time by the workflow, not stored as
+duplicate files in this repository. Their full decoded-output hashes and
+comparison results are in
+`experiments/formats/png/decoder/adam7-pngsuite-001.md`.
