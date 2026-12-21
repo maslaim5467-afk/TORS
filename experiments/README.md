@@ -504,3 +504,36 @@ This is a record-framing utility, not yet an EXIF/ICC/XMP/IPTC parser or a
 JPEG marker splitter. It has no checksum or authentication mechanism. The
 current TORS-JP envelope still carries JPEG bytes intact and does not compress
 them. No transfer reduction is claimed.
+
+
+## Experiment 10 — TORS-JP v0.2 container integrity
+
+### Change
+
+The TORS-JP writer now emits envelope version 2. It retains the v0.1 magic,
+flags, and two 64-bit section lengths, and adds a 32-bit CRC-32 field at offset
+28. Metadata begins at offset 32, followed by the exact JPEG payload.
+
+The CRC-32/ISO-HDLC calculation covers header bytes 8-27 (version, flags, and
+declared lengths) plus the complete metadata and payload byte sequences. The
+magic is validated separately. A checksum mismatch is rejected before output
+buffers are modified.
+
+### Backward compatibility
+
+The unpacker accepts both formats:
+
+- Version 1: 28-byte header, no checksum.
+- Version 2: 32-byte header, CRC-32 required and verified.
+
+New writes use version 2. Existing version 1 containers remain readable.
+
+### Tests and limits
+
+Tests cover normal version 2 pack/unpack, metadata corruption, payload
+corruption, and reading a hand-built version 1 container. CRC-32 detects
+accidental data corruption; it is not a cryptographic hash, message
+authentication code, or signature, and provides no protection against a
+maliciously modified container. The TORS-JP format still stores JPEG payload
+bytes without compression or marker extraction, so this change does not claim
+any size or network saving.
