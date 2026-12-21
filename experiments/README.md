@@ -914,3 +914,51 @@ completed successfully:
 The refreshed machine report and matching SHA-256 values are stored at
 `experiments/formats/raw12/r12a/report.txt` and
 `experiments/formats/raw12/r12a/roundtrip-sha256.txt`.
+
+
+## Experiment 16 — TORS-PNG non-interlaced scanline decoder
+
+### Purpose
+
+Validate the first independent PNG scanline-decoder library against both
+synthetic filter fixtures and one real reference image. The objective is exact
+pixel reconstruction, not compression.
+
+### Implementation
+
+- Decoder library: `formats/png/src/png_decode.c`
+- Public API: `formats/png/include/tors/formats/png/png_decode.h`
+- Synthetic C tests: `formats/png/tests/test_png_decode.c`
+- File decoder tool: `formats/png/tools/png_decode_file.c`
+- Independent verifier: `experiments/formats/png/tools/verify_decoder_with_pillow.py`
+- Technical notes: `docs/formats/PNG_RESEARCH.md`
+
+The synthetic tests exercise all 25 first-row/second-row filter combinations
+(0–4) on a 2×2 RGB8 image, two concatenated IDAT chunks, and rejection of an
+invalid filter value. The real-image test decodes the reference PNG through
+TORS and compares the packed scanline output byte-for-byte with Pillow.
+
+### Observed real-image result — 2026-12-21
+
+Reference: `archive-cc0.png`, 5472 × 3080, 8-bit RGB, non-interlaced.
+
+- Original PNG: 21,897,288 bytes.
+- Decoded RGB scanline output: 50,561,280 bytes.
+- Independent Pillow comparison: **PASS — every byte matched**.
+- Decoded output SHA-256:
+  `494eda2e8fafdcc95420dc6f70c634f4aaa8fd6f165f02171dd1299a7f4a7aba`.
+
+The exact per-sample details are recorded in
+[reference decode report](formats/png/decoder/reference-decode-001.md).
+The dedicated CI run
+[50805880161](https://github.com/maslaim5467-afk/TORS/actions/runs/50805880161)
+and the C17 build/test run
+[50805880166](https://github.com/maslaim5467-afk/TORS/actions/runs/50805880166)
+both completed successfully.
+
+### Limits
+
+This validates one non-interlaced 8-bit RGB file, not all PNG profiles.
+Adam7, palette expansion, tRNS application, color management, and TORS-PNG
+compression are not implemented. This is an offline decode and correctness
+experiment; it does not reduce file size or establish network savings.
