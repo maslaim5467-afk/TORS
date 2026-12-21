@@ -98,25 +98,26 @@ supported.
 
 ### Real Adam7 corpus comparison
 
-The dedicated PNG workflow also fetches the pinned PNG Suite sample
-`basi6a08.png` (32×32, 8-bit RGBA, Adam7 interlaced). The fetched file is
-checked against its pinned Git blob identifier before decoding. TORS
-reconstructs 4,096 packed RGBA bytes, and every byte matches the independent
-Pillow decode. The decoded output SHA-256 is
-`2eb6a2cb3166e9c188add371157e9f81caa18fdf34d218844ed930b53b7431d2`.
+The dedicated PNG workflow fetches four pinned PNG Suite Adam7 samples:
+8-bit RGBA, 4-bit grayscale, 16-bit grayscale, and 4-bit indexed palette.
+Each source file is checked against its Git blob identifier before decoding.
+All four complete decoded sample streams match an independent Pillow decode
+byte-for-byte. The output sizes are 4,096, 512, 2,048, and 512 bytes
+respectively.
 
-The exact source revision, file size, Git blob identifier, SHA-256, license,
-and test result are recorded in
+The exact source revisions, input and output hashes, sizes, license, and test
+results are recorded in
 [Adam7 experiment 001](../../experiments/formats/png/decoder/adam7-pngsuite-001.md).
-This is one real PNG Suite file, alongside the synthetic fixtures; it does not
-prove compatibility with every Adam7 profile or all ancillary-chunk behavior.
+This validates four small real PNG Suite samples plus the synthetic fixtures;
+it does not prove compatibility with every Adam7 profile or all
+ancillary-chunk behavior.
 
 ## Research plan
 
 1. Expand the corpus across color types, bit depths, interlace modes, palettes,
    transparency, and ancillary chunks.
 2. Validate the inspector against independent PNG implementations.
-3. Extend decoder tests across remaining legal color types and bit depths and a broader real-image corpus. Current synthetic coverage includes RGB8 filter combinations, packed 1-bit grayscale, packed 4-bit palette indices, 16-bit grayscale, RGBA8, invalid filters, corrupted zlib input, and Adam7 reconstruction. Both the non-interlaced CC0 reference and a real Adam7 PNG Suite sample are compared byte-for-byte against Pillow's independent decoded pixels.
+3. Extend decoder tests across remaining legal color types and bit depths and a broader real-image corpus. Current synthetic coverage includes RGB8 filter combinations, packed 1-bit grayscale, packed 4-bit palette indices, 16-bit grayscale, RGBA8, invalid filters, corrupted zlib input, and Adam7 reconstruction across four synthetic profiles. The non-interlaced CC0 reference and four real Adam7 PNG Suite profiles are compared byte-for-byte against Pillow's independent decoded pixels.
 4. Measure existing PNG compression behavior before proposing a new method. The first screening run is recorded in `experiments/formats/png/baselines/report.md` with machine-readable data in `results.json`; it found negligible gains from generic wrappers, no gain from AdvanceCOMP, and a larger PNGCrush output.
 5. Explore reversible filtering/prediction and entropy coding independently.
 6. Specify a versioned TORS-PNG container/protocol only after experiments show
