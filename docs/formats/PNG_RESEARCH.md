@@ -142,6 +142,20 @@ This validates four small real PNG Suite samples plus the synthetic fixtures;
 it does not prove compatibility with every Adam7 profile or all
 ancillary-chunk behavior.
 
+### Memory and undefined-behavior checks
+
+The dedicated PNG workflow builds a separate Debug configuration with
+AddressSanitizer and UndefinedBehaviorSanitizer, runs the PNG unit tests, and
+then executes the sanitizer-built inspector, packed decoder, and RGBA8 decoder
+on ten real corpus inputs. Leak detection and halt-on-error are enabled.
+The unit tests and all ten real-file executions passed without sanitizer
+reports on the GitHub-hosted Linux runner.
+
+The exact command line, sample scope, and run links are recorded in
+[sanitizer experiment 001](../../experiments/formats/png/decoder/sanitizer-validation-001.md).
+This is useful dynamic-analysis evidence, not a formal proof of memory safety
+or a substitute for fuzzing and cross-platform validation.
+
 ## Research plan
 
 1. Expand the corpus across color types, bit depths, interlace modes, palettes,
