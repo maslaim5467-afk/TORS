@@ -32,7 +32,7 @@ jobs:
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 
       - name: Build PNG research targets
-        run: cmake --build build --parallel --target tors-format-png-inspect tors-format-png-tests tors-format-png-decoder-tests tors-format-png-decode-file
+        run: cmake --build build --parallel --target tors-format-png-inspect tors-format-png-tests tors-format-png-decoder-tests tors-format-png-decode-file tors-format-png-decode-rgba8-file
 
       - name: Run PNG inspector tests
         run: ctest --test-dir build --output-on-failure -R "^tors-format-png-(tests|decoder-tests)$"
@@ -121,4 +121,37 @@ jobs:
               "build/pngsuite/${sample}.png" "build/${sample}.scanlines"
             python3 experiments/formats/png/tools/verify_decoder_with_pillow.py \
               "build/pngsuite/${sample}.png" "build/${sample}.scanlines"
+          done
+
+      - name: Fetch pinned PNG Suite transparency samples
+        run: |
+          curl --fail --location --silent --show-error \
+            https://raw.githubusercontent.com/gagern/pngjs2/7f456bacda07112e5047965cb4a0dfe1325c2190/test/in/tp0n0g08.png \
+            --output build/pngsuite/tp0n0g08.png
+          test "$(git hash-object build/pngsuite/tp0n0g08.png)" = "333465fcdc9f10f7f25b2d999b558f5421983ecc"
+          sha256sum build/pngsuite/tp0n0g08.png
+          curl --fail --location --silent --show-error \
+            https://raw.githubusercontent.com/gagern/pngjs2/7f456bacda07112e5047965cb4a0dfe1325c2190/test/in/tp0n2c08.png \
+            --output build/pngsuite/tp0n2c08.png
+          test "$(git hash-object build/pngsuite/tp0n2c08.png)" = "fc6e42cb420fd08ecd78340256157fa5f8a22934"
+          sha256sum build/pngsuite/tp0n2c08.png
+          curl --fail --location --silent --show-error \
+            https://raw.githubusercontent.com/gagern/pngjs2/7f456bacda07112e5047965cb4a0dfe1325c2190/test/in/tp0n3p08.png \
+            --output build/pngsuite/tp0n3p08.png
+          test "$(git hash-object build/pngsuite/tp0n3p08.png)" = "69a69e5872234d96cab4cbb017a0933fbfedba81"
+          sha256sum build/pngsuite/tp0n3p08.png
+          curl --fail --location --silent --show-error \
+            https://raw.githubusercontent.com/gagern/pngjs2/7f456bacda07112e5047965cb4a0dfe1325c2190/test/in/tp1n3p08.png \
+            --output build/pngsuite/tp1n3p08.png
+          test "$(git hash-object build/pngsuite/tp1n3p08.png)" = "a6c9f35a86271c056e955f637a8769381eb03827"
+          sha256sum build/pngsuite/tp1n3p08.png
+
+      - name: Compare RGBA8 output with Pillow on real transparency and alpha samples
+        run: |
+          for sample in tp0n0g08 tp0n2c08 tp0n3p08 tp1n3p08 basi4a08 basi6a08; do
+            ./build/bin/tors-format-png-inspect "build/pngsuite/${sample}.png"
+            ./build/bin/tors-format-png-decode-rgba8-file \
+              "build/pngsuite/${sample}.png" "build/${sample}.rgba"
+            python3 experiments/formats/png/tools/verify_rgba8_with_pillow.py \
+              "build/pngsuite/${sample}.png" "build/${sample}.rgba"
           done
