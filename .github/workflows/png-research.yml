@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - "formats/png/**"
+      - "experiments/formats/png/tools/**"
       - "CMakeLists.txt"
       - ".github/workflows/png-research.yml"
 
@@ -32,7 +33,7 @@ jobs:
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 
       - name: Build PNG research targets
-        run: cmake --build build --parallel --target tors-format-png-inspect tors-format-png-tests tors-format-png-decoder-tests tors-format-png-decode-file tors-format-png-decode-rgba8-file
+        run: cmake --build build --parallel --target tors-format-png-inspect tors-format-png-tests tors-format-png-decoder-tests tors-format-png-decode-file tors-format-png-decode-rgba8-file tors-format-png-decode-rgba16-file
 
       - name: Run PNG inspector tests
         run: ctest --test-dir build --output-on-failure -R "^tors-format-png-(tests|decoder-tests)$"
@@ -48,7 +49,7 @@ jobs:
           cmake --build build-sanitize --parallel --target \
             tors-format-png-inspect tors-format-png-tests \
             tors-format-png-decoder-tests tors-format-png-decode-file \
-            tors-format-png-decode-rgba8-file
+            tors-format-png-decode-rgba8-file tors-format-png-decode-rgba16-file
 
       - name: Build bounded libFuzzer target
         run: |
@@ -197,6 +198,13 @@ jobs:
               "build/pngsuite/${sample}.png" "build/${sample}.rgba"
           done
 
+      - name: Verify lossless 16-bit grayscale RGBA16 output with Pillow
+        run: |
+          ./build/bin/tors-format-png-decode-rgba16-file \
+            build/pngsuite/basi0g16.png build/basi0g16.rgba16
+          python3 experiments/formats/png/tools/verify_rgba16_with_pillow.py \
+            build/pngsuite/basi0g16.png build/basi0g16.rgba16
+
       - name: Decode real PNG samples under AddressSanitizer and UndefinedBehaviorSanitizer
         env:
           ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
@@ -213,4 +221,6 @@ jobs:
               "$input" "build-sanitize/${sample}.scanlines"
             ./build-sanitize/bin/tors-format-png-decode-rgba8-file \
               "$input" "build-sanitize/${sample}.rgba"
+            ./build-sanitize/bin/tors-format-png-decode-rgba16-file \
+              "$input" "build-sanitize/${sample}.rgba16"
           done
