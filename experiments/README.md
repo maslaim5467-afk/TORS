@@ -590,3 +590,48 @@ This is a structural parser prototype, not yet validated across a large real
 JPEG corpus or all JPEG extensions. Unusual marker placement, hierarchical
 JPEG modes, arithmetic coding, DNL use, and vendor-specific streams require
 further corpus testing before claiming broad compatibility.
+
+
+## Experiment 12 — real JPEG TORS-JP marker extraction and container round trip
+
+### Objective
+
+Run the C17 TORS-JP APP0-APP15/COM extraction and reinsertion implementation
+against the two real JPEG samples already used in Experiments 05-07.
+
+### Procedure
+
+After the existing JPEG workflow downloads each source image, the separate
+`tors-jp-jpeg-file-trial` executable:
+
+1. Reads the exact downloaded JPEG bytes.
+2. Extracts APP0-APP15 and COM segments into ordered offset-based TLV records.
+3. Stores all remaining JPEG bytes as the stripped payload.
+4. Packs the TLV metadata and stripped payload into a TORS-JP v0.2 container.
+5. Unpacks the container, restores the JPEG markers, and requires exact
+   byte-for-byte equality with the original.
+6. Writes the stripped payload, TLV metadata, complete container, restored
+   JPEG, report, and SHA-256 values for the original and restored JPEG.
+
+The workflow records all artifacts under each sample's experiment directory.
+The SHA-256 values must match as an independent integrity check in addition
+to the C byte comparison.
+
+### Required interpretation
+
+The final comparison is the **complete TORS-JP container size** against the
+original JPEG size. Metadata bytes, stripped payload bytes, 32-byte container
+header, and CRC-32 are all included. A smaller stripped payload alone is not
+a compression success.
+
+This is an offline representation experiment: the original JPEG is downloaded
+before extraction. Even if the container is smaller, this workflow itself does
+not save network bytes. Network savings require producing the selected
+container before delivery and transferring that container instead of the
+original JPEG.
+
+### Scope
+
+The current parser is an experimental JPEG marker-stream parser. Two real
+images provide initial integration evidence, not proof of compatibility with
+all JPEG coding processes, application-specific metadata, or malformed files.
