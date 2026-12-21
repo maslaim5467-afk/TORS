@@ -68,10 +68,14 @@ A separate static library target, `tors-format-png-decoder`, provides
 structural inspector, concatenates the IDAT sequence, inflates the zlib stream
 to the exact expected filtered size, and reverses PNG filters 0–4.
 
-The C tests now exercise all 25 combinations of first-row and second-row
+The C tests exercise all 25 combinations of first-row and second-row
 filters on a 2×2 RGB8 image. This exercises the left, above, and upper-left
 predictor dependencies across rows. The fixture splits its zlib stream across
-two IDAT chunks, and a separate case confirms rejection of an invalid filter.
+two IDAT chunks. Additional fixtures verify packed 1-bit grayscale, packed
+4-bit palette indices, 16-bit grayscale byte order, and RGBA8 filtering. The
+suite also checks that a zlib header corruption (with the PNG CRC recomputed)
+returns a zlib error, and that an Adam7 file is explicitly reported as
+unsupported rather than decoded as a non-interlaced image.
 
 The output is the unfiltered packed scanline byte stream: sample bit depth and
 byte order are retained, palette indices remain indices, and no display color
@@ -98,7 +102,7 @@ supported.
 1. Expand the corpus across color types, bit depths, interlace modes, palettes,
    transparency, and ancillary chunks.
 2. Validate the inspector against independent PNG implementations.
-3. Extend decoder tests across remaining legal color types and bit depths, malformed zlib streams, and a broader real-image corpus; then add Adam7 support. Multi-row predictor dependencies and split-IDAT concatenation are covered synthetically, and the current reference PNG is compared byte-for-byte against Pillow's independent decoded pixels.
+3. Extend decoder tests across remaining legal color types and bit depths and a broader real-image corpus; then add Adam7 support. Current synthetic coverage includes RGB8 filter combinations, packed 1-bit grayscale, packed 4-bit palette indices, 16-bit grayscale, RGBA8, invalid filters, corrupted zlib input, and explicit Adam7 rejection. The reference PNG is compared byte-for-byte against Pillow's independent decoded pixels.
 4. Measure existing PNG compression behavior before proposing a new method. The first screening run is recorded in `experiments/formats/png/baselines/report.md` with machine-readable data in `results.json`; it found negligible gains from generic wrappers, no gain from AdvanceCOMP, and a larger PNGCrush output.
 5. Explore reversible filtering/prediction and entropy coding independently.
 6. Specify a versioned TORS-PNG container/protocol only after experiments show
