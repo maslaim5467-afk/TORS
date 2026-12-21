@@ -916,7 +916,7 @@ The refreshed machine report and matching SHA-256 values are stored at
 `experiments/formats/raw12/r12a/roundtrip-sha256.txt`.
 
 
-## Experiment 16 — TORS-PNG non-interlaced scanline decoder
+## Experiment 16 — TORS-PNG packed scanline decoder
 
 ### Purpose
 
@@ -936,9 +936,9 @@ pixel reconstruction, not compression.
 The synthetic tests exercise all 25 first-row/second-row filter combinations
 (0–4) on a 2×2 RGB8 image, two concatenated IDAT chunks, packed 1-bit
 grayscale, packed 4-bit palette indices, 16-bit grayscale, RGBA8, rejection
-of an invalid filter, corrupted zlib input, and explicit Adam7 rejection. The
-real-image test decodes the reference PNG through TORS and compares the packed
-scanline output byte-for-byte with Pillow.
+of an invalid filter, corrupted zlib input, and Adam7 raster reconstruction
+for RGB8 and packed 1-bit grayscale. The real non-interlaced image test
+compares TORS output byte-for-byte with Pillow.
 
 ### Observed real-image result — 2026-12-21
 
@@ -961,6 +961,60 @@ both completed successfully.
 ### Limits
 
 This validates one non-interlaced 8-bit RGB file, not all PNG profiles.
-Adam7, palette expansion, tRNS application, color management, and TORS-PNG
-compression are not implemented. This is an offline decode and correctness
-experiment; it does not reduce file size or establish network savings.
+Adam7 is implemented and has separate synthetic and real-sample validation
+under Experiment 17. Palette expansion, tRNS application, color management,
+and TORS-PNG compression are not implemented. This is an offline decode and
+correctness experiment; it does not reduce file size or establish network
+savings.
+
+
+## Experiment 17 — TORS-PNG Adam7 scanline reconstruction
+
+### Purpose
+
+Validate the seven-pass Adam7 reconstruction path using both synthetic
+fixtures and an independently published PNG Suite test file. The decoder must
+scatter pass samples into the final raster exactly, including packed data.
+
+### Implementation
+
+- Adam7 pass reconstruction: `formats/png/src/png_decode.c`
+- Synthetic pass fixtures: `formats/png/tests/test_png_decode.c`
+- Real sample acquisition and comparison: `.github/workflows/png-research.yml`
+- Independent verifier: `experiments/formats/png/tools/verify_decoder_with_pillow.py`
+- Provenance: `experiments/formats/png/corpus/README.md`
+
+The C tests include an 8×8 RGB8 image and a 9×9 packed 1-bit grayscale image.
+The workflow also fetches the pinned PNG Suite sample `basi6a08.png`, verifies
+its Git blob identifier, inspects its structure, decodes it with TORS, and
+compares every decoded byte with Pillow.
+
+### Observed result — 2026-12-21
+
+- Source: PNG Suite `basi6a08.png`, pinned at `gagern/pngjs2` commit
+  `7f456bacda07112e5047965cb4a0dfe1325c2190`.
+- Source size: 361 bytes.
+- Profile: 32×32, 8-bit RGBA, Adam7 interlaced.
+- Git blob ID: `aecb32e0d9e347ccdcab5d7fdad2dde7aef9da8a`.
+- Source SHA-256:
+  `fe70ea20c8447e82abb7bc9dd05344a61a4631cc69e0974378df8f6263af0337`.
+- Decoded output: 4,096 bytes.
+- Pillow comparison: **PASS — every byte matched**.
+- Decoded output SHA-256:
+  `2eb6a2cb3166e9c188add371157e9f81caa18fdf34d218844ed930b53b7431d2`.
+
+The exact per-sample details are recorded in
+[Adam7 reference decode report](formats/png/decoder/adam7-pngsuite-001.md).
+The dedicated PNG workflow
+[50807573530](https://github.com/maslaim5467-afk/TORS/actions/runs/50807573530)
+and the C17 build/test workflow
+[50807573284](https://github.com/maslaim5467-afk/TORS/actions/runs/50807573284)
+both completed successfully.
+
+### Limits
+
+This is exact reconstruction evidence for one real 8-bit RGBA Adam7 file plus
+the two synthetic fixtures. It does not establish all Adam7 bit depths,
+color types, or PNG ancillary-chunk behavior. Palette expansion, tRNS
+application, color management, and TORS-PNG compression remain outside the
+current decoder scope. No file-size or network-saving claim is made.
