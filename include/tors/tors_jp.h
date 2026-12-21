@@ -8,8 +8,9 @@
 extern "C" {
 #endif
 
-#define TORS_JP_HEADER_SIZE 28U
-#define TORS_JP_VERSION 1U
+#define TORS_JP_HEADER_SIZE 32U
+#define TORS_JP_V1_HEADER_SIZE 28U
+#define TORS_JP_VERSION 2U
 #define TORS_JP_TLV_HEADER_SIZE 6U
 
 typedef enum tors_jp_status {
@@ -22,10 +23,11 @@ typedef enum tors_jp_status {
 } tors_jp_status;
 
 /*
- * TORS-JP v0.1 envelope.
- * Metadata is an opaque byte section; payload is the exact original JPEG
- * byte stream. Both sections are stored uncompressed and length-delimited.
- * Integer fields are little-endian. No JPEG bytes are discarded or rewritten.
+ * TORS-JP v0.2 writer / v0.1+ reader.
+ * Version 2 adds a CRC-32 integrity field. The reader remains compatible with
+ * version 1 containers. Metadata is opaque; the JPEG payload is byte-exact.
+ * Both sections are uncompressed and length-delimited. Integer fields are LE.
+ * CRC-32 detects accidental corruption; it is not cryptographic authentication.
  */
 tors_jp_status tors_jp_pack(
     const uint8_t *metadata, size_t metadata_size,
