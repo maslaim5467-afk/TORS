@@ -79,7 +79,11 @@ ctest --test-dir build --output-on-failure
 The pinned real-file workflow is
 `.github/workflows/raw12-r12a.yml`. It validates source Git blob IDs,
 performs the round trip, checks the SHA-256, records the report, and uploads
-temporary candidates as a workflow artifact.
+temporary candidates as a workflow artifact. The post-isolation run completed
+successfully: [RAW workflow run 50795201920](https://github.com/maslaim5467-afk/TORS/actions/runs/50795201920).
+The [full report](../../experiments/formats/raw12/r12a/report.txt) and
+[SHA-256 verification](../../experiments/formats/raw12/r12a/roundtrip-sha256.txt)
+are committed with the experiment.
 
 ## Measured result on the current fixture
 
@@ -103,9 +107,11 @@ the reconstructed packed RAW matched:
 
 `98adcc2ba507c3e2ed2861a43e853e121d45ff708d20bbc9e8b3a5064577340b`.
 
-The 32 × 32 candidate took approximately 1.146 seconds to encode and 0.149
-seconds to decode on the hosted CI runner in the recorded single run. These
-are not mobile-device measurements.
+The post-isolation validation run
+([workflow 50795201920](https://github.com/maslaim5467-afk/TORS/actions/runs/50795201920))
+measured 1.169650 CPU seconds to encode and 0.148933 seconds to decode the
+32 × 32 candidate on the hosted CI runner. These are single-run observations,
+not mobile-device measurements or stable performance guarantees.
 
 **Evidence boundary:** this result applies to one pinned Lytro RAW frame and
 one tested packing convention. It does not establish a 28.5% saving for all

@@ -901,3 +901,16 @@ families should use their own `formats/<family>/<codec>/` module, distinct
 public include namespace, target name, tests, and experiment workflow. Shared
 interfaces should be introduced only after multiple format modules have
 demonstrated a stable common contract.
+
+
+### Post-isolation verification — 2026-12-21
+
+After moving R12A into its independent format module, both automated workflows
+completed successfully:
+
+- [C17 build, unit tests, and synthetic benchmark](https://github.com/maslaim5467-afk/TORS/actions/runs/50795201909).
+- [RAW12 R12A real-file experiment and exact reconstruction](https://github.com/maslaim5467-afk/TORS/actions/runs/50795201920).
+
+The refreshed machine report and matching SHA-256 values are stored at
+`experiments/formats/raw12/r12a/report.txt` and
+`experiments/formats/raw12/r12a/roundtrip-sha256.txt`.
