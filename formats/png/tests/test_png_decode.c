@@ -292,7 +292,7 @@ int main(void) {
         10U, 20U, 30U, 40U, 50U, 60U,
         70U, 80U, 90U, 100U, 110U, 120U
     };
-    uint8_t png[4096], output[256] = {0};
+    uint8_t png[4096], output[1024] = {0};
     size_t png_size, required = 0U;
     tors_png_decode_status status;
     tors_png_report info;
@@ -628,6 +628,186 @@ int main(void) {
             &rgba_required, NULL);
         CHECK(status == TORS_PNG_DECODE_OUTPUT_TOO_SMALL);
         CHECK(rgba_required == 4U);
+    }
+
+
+    /* RGBA16 preserves 16-bit grayscale samples and compares tRNS before expansion. */
+    {
+        static const uint8_t pixels[6] = {
+            0x12U, 0x34U, 0x80U, 0x00U, 0xffU, 0xffU
+        };
+        static const uint8_t filters[1] = {0U};
+        static const uint8_t trns[2] = {0x80U, 0x00U};
+        static const uint8_t expected[24] = {
+            0x12U,0x34U, 0x12U,0x34U, 0x12U,0x34U, 0xffU,0xffU,
+            0x80U,0x00U, 0x80U,0x00U, 0x80U,0x00U, 0x00U,0x00U,
+            0xffU,0xffU, 0xffU,0xffU, 0xffU,0xffU, 0xffU,0xffU
+        };
+        size_t required16 = 0U;
+        png_size = generic_fixture(png, 3U, 1U, 16U, 0U, 1U, 0U,
+            pixels, filters);
+        CHECK(png_size != 0U);
+        png_size = insert_chunk_before_idat(png, png_size, "tRNS",
+            trns, sizeof(trns));
+        CHECK(png_size != 0U);
+        status = tors_png_decode_rgba16(png, png_size, output,
+            sizeof(output), &required16, NULL);
+        CHECK(status == TORS_PNG_DECODE_OK);
+        CHECK(required16 == sizeof(expected));
+        CHECK(memcmp(output, expected, sizeof(expected)) == 0);
+    }
+
+    /* RGBA16 preserves each 16-bit RGB channel and emits opaque alpha as FFFF. */
+    {
+        static const uint8_t pixels[6] = {
+            0x12U,0x34U, 0xabU,0xcdU, 0x00U,0x01U
+        };
+        static const uint8_t filters[1] = {0U};
+        static const uint8_t expected[8] = {
+            0x12U,0x34U, 0xabU,0xcdU, 0x00U,0x01U, 0xffU,0xffU
+        };
+        size_t required16 = 0U;
+        png_size = generic_fixture(png, 1U, 1U, 16U, 2U, 3U, 0U,
+            pixels, filters);
+        CHECK(png_size != 0U);
+        status = tors_png_decode_rgba16(png, png_size, output,
+            sizeof(output), &required16, NULL);
+        CHECK(status == TORS_PNG_DECODE_OK);
+        CHECK(required16 == sizeof(expected));
+        CHECK(memcmp(output, expected, sizeof(expected)) == 0);
+    }
+
+    /* Packed 2-bit grayscale maps exactly to 0, 0x5555, 0xaaaa, 0xffff. */
+    {
+        static const uint8_t pixels[1] = {0x1bU};
+        static const uint8_t filters[1] = {0U};
+        static const uint8_t expected[32] = {
+            0,0, 0,0, 0,0, 0xff,0xff,
+            0x55,0x55, 0x55,0x55, 0x55,0x55, 0xff,0xff,
+            0xaa,0xaa, 0xaa,0xaa, 0xaa,0xaa, 0xff,0xff,
+            0xff,0xff, 0xff,0xff, 0xff,0xff, 0xff,0xff
+        };
+        size_t required16 = 0U;
+        png_size = generic_fixture(png, 4U, 1U, 2U, 0U, 1U, 0U,
+            pixels, filters);
+        CHECK(png_size != 0U);
+        status = tors_png_decode_rgba16(png, png_size, output,
+            sizeof(output), &required16, NULL);
+        CHECK(status == TORS_PNG_DECODE_OK);
+        CHECK(required16 == sizeof(expected));
+        CHECK(memcmp(output, expected, sizeof(expected)) == 0);
+    }
+
+    /* Palette RGB and tRNS alpha are expanded from 8 to 16 bits by x257. */
+    {
+        static const uint8_t indices[2] = {0x01U, 0x23U};
+        static const uint8_t filters[1] = {0U};
+        static const uint8_t trns[3] = {0U, 128U, 255U};
+        static const uint8_t expected[32] = {
+            0,0, 0,0, 0,0, 0,0,
+            0x55,0x55, 0x55,0x55, 0x55,0x55, 0x80,0x80,
+            0xaa,0xaa, 0xaa,0xaa, 0xaa,0xaa, 0xff,0xff,
+            0xff,0xff, 0xff,0xff, 0xff,0xff, 0xff,0xff
+        };
+        size_t required16 = 0U;
+        png_size = generic_fixture(png, 4U, 1U, 4U, 3U, 1U, 0U,
+            indices, filters);
+        CHECK(png_size != 0U);
+        png_size = insert_chunk_before_idat(png, png_size, "tRNS",
+            trns, sizeof(trns));
+        CHECK(png_size != 0U);
+        status = tors_png_decode_rgba16(png, png_size, output,
+            sizeof(output), &required16, NULL);
+        CHECK(status == TORS_PNG_DECODE_OK);
+        CHECK(required16 == sizeof(expected));
+        CHECK(memcmp(output, expected, sizeof(expected)) == 0);
+    }
+
+    /* 8-bit gray-alpha and RGBA channels are expanded by multiplication by 257. */
+    {
+        static const uint8_t gray_alpha[2] = {0x12U, 0x80U};
+        static const uint8_t rgba[4] = {0x12U, 0x34U, 0x56U, 0x78U};
+        static const uint8_t filters[1] = {0U};
+        static const uint8_t expected_ga[8] = {
+            0x12U,0x12U, 0x12U,0x12U, 0x12U,0x12U, 0x80U,0x80U
+        };
+        static const uint8_t expected_rgba[8] = {
+            0x12U,0x12U, 0x34U,0x34U, 0x56U,0x56U, 0x78U,0x78U
+        };
+        size_t required16 = 0U;
+        png_size = generic_fixture(png, 1U, 1U, 8U, 4U, 2U, 0U,
+            gray_alpha, filters);
+        CHECK(png_size != 0U);
+        status = tors_png_decode_rgba16(png, png_size, output,
+            sizeof(output), &required16, NULL);
+        CHECK(status == TORS_PNG_DECODE_OK);
+        CHECK(required16 == sizeof(expected_ga));
+        CHECK(memcmp(output, expected_ga, sizeof(expected_ga)) == 0);
+        png_size = generic_fixture(png, 1U, 1U, 8U, 6U, 4U, 0U,
+            rgba, filters);
+        CHECK(png_size != 0U);
+        status = tors_png_decode_rgba16(png, png_size, output,
+            sizeof(output), &required16, NULL);
+        CHECK(status == TORS_PNG_DECODE_OK);
+        CHECK(required16 == sizeof(expected_rgba));
+        CHECK(memcmp(output, expected_rgba, sizeof(expected_rgba)) == 0);
+    }
+
+    /* Adam7 interlacing is scattered correctly before 16-bit RGBA expansion. */
+    {
+        uint8_t pixels[5U * 7U * 2U];
+        uint8_t expected_adam7[5U * 7U * 8U];
+        size_t i, p;
+        for (i = 0U; i < sizeof(pixels); i += 2U) {
+            uint16_t sample = (uint16_t)(i * 193U + 0x1234U);
+            pixels[i] = (uint8_t)(sample >> 8);
+            pixels[i + 1U] = (uint8_t)sample;
+        }
+        for (p = 0U; p < 35U; ++p) {
+            expected_adam7[p * 8U] = pixels[p * 2U];
+            expected_adam7[p * 8U + 1U] = pixels[p * 2U + 1U];
+            expected_adam7[p * 8U + 2U] = pixels[p * 2U];
+            expected_adam7[p * 8U + 3U] = pixels[p * 2U + 1U];
+            expected_adam7[p * 8U + 4U] = pixels[p * 2U];
+            expected_adam7[p * 8U + 5U] = pixels[p * 2U + 1U];
+            expected_adam7[p * 8U + 6U] = 0xffU;
+            expected_adam7[p * 8U + 7U] = 0xffU;
+        }
+        png_size = adam7_fixture(png, 5U, 7U, 16U, 0U, 1U, pixels);
+        CHECK(png_size != 0U);
+        status = tors_png_decode_rgba16(png, png_size, output,
+            sizeof(output), &required, NULL);
+        CHECK(status == TORS_PNG_DECODE_OUTPUT_TOO_SMALL ||
+            status == TORS_PNG_DECODE_OK);
+        CHECK(required == sizeof(expected_adam7));
+        if (status == TORS_PNG_DECODE_OK) {
+            CHECK(memcmp(output, expected_adam7, sizeof(expected_adam7)) == 0);
+        } else {
+            uint8_t large_output[5U * 7U * 8U];
+            status = tors_png_decode_rgba16(png, png_size, large_output,
+                sizeof(large_output), &required, NULL);
+            CHECK(status == TORS_PNG_DECODE_OK);
+            CHECK(memcmp(large_output, expected_adam7,
+                sizeof(expected_adam7)) == 0);
+        }
+    }
+
+    /* RGBA16 sizing query and undersized-buffer behavior report exact bytes. */
+    {
+        static const uint8_t pixels[4] = {1U, 2U, 3U, 4U};
+        static const uint8_t filters[1] = {0U};
+        size_t required16 = 0U;
+        png_size = generic_fixture(png, 1U, 1U, 8U, 6U, 4U, 0U,
+            pixels, filters);
+        CHECK(png_size != 0U);
+        status = tors_png_decode_rgba16(png, png_size, NULL, 0U,
+            &required16, NULL);
+        CHECK(status == TORS_PNG_DECODE_OUTPUT_TOO_SMALL);
+        CHECK(required16 == 8U);
+        status = tors_png_decode_rgba16(png, png_size, output, 7U,
+            &required16, NULL);
+        CHECK(status == TORS_PNG_DECODE_OUTPUT_TOO_SMALL);
+        CHECK(required16 == 8U);
     }
 
     puts("PNG scanline decoder tests passed");
