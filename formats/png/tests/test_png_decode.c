@@ -677,6 +677,33 @@ int main(void) {
         CHECK(memcmp(output, expected, sizeof(expected)) == 0);
     }
 
+
+    /* A 16-bit RGB tRNS key is matched against all three original channels. */
+    {
+        static const uint8_t pixels[6] = {
+            0x12U,0x34U, 0xabU,0xcdU, 0x00U,0x01U
+        };
+        static const uint8_t filters[1] = {0U};
+        static const uint8_t trns[6] = {
+            0x12U,0x34U, 0xabU,0xcdU, 0x00U,0x01U
+        };
+        static const uint8_t expected[8] = {
+            0x12U,0x34U, 0xabU,0xcdU, 0x00U,0x01U, 0x00U,0x00U
+        };
+        size_t required16 = 0U;
+        png_size = generic_fixture(png, 1U, 1U, 16U, 2U, 3U, 0U,
+            pixels, filters);
+        CHECK(png_size != 0U);
+        png_size = insert_chunk_before_idat(png, png_size, "tRNS",
+            trns, sizeof(trns));
+        CHECK(png_size != 0U);
+        status = tors_png_decode_rgba16(png, png_size, output,
+            sizeof(output), &required16, NULL);
+        CHECK(status == TORS_PNG_DECODE_OK);
+        CHECK(required16 == sizeof(expected));
+        CHECK(memcmp(output, expected, sizeof(expected)) == 0);
+    }
+
     /* Packed 2-bit grayscale maps exactly to 0, 0x5555, 0xaaaa, 0xffff. */
     {
         static const uint8_t pixels[1] = {0x1bU};
@@ -745,6 +772,41 @@ int main(void) {
         CHECK(memcmp(output, expected_ga, sizeof(expected_ga)) == 0);
         png_size = generic_fixture(png, 1U, 1U, 8U, 6U, 4U, 0U,
             rgba, filters);
+        CHECK(png_size != 0U);
+        status = tors_png_decode_rgba16(png, png_size, output,
+            sizeof(output), &required16, NULL);
+        CHECK(status == TORS_PNG_DECODE_OK);
+        CHECK(required16 == sizeof(expected_rgba));
+        CHECK(memcmp(output, expected_rgba, sizeof(expected_rgba)) == 0);
+    }
+
+
+    /* Sixteen-bit gray-alpha and RGBA source channels retain exact precision. */
+    {
+        static const uint8_t ga_pixels[4] = {
+            0x24U,0x68U, 0xacU,0xe0U
+        };
+        static const uint8_t rgba_pixels[8] = {
+            0x11U,0x11U, 0x22U,0x22U, 0x33U,0x33U, 0x44U,0x44U
+        };
+        static const uint8_t filters[1] = {0U};
+        static const uint8_t expected_ga[8] = {
+            0x24U,0x68U, 0x24U,0x68U, 0x24U,0x68U, 0xacU,0xe0U
+        };
+        static const uint8_t expected_rgba[8] = {
+            0x11U,0x11U, 0x22U,0x22U, 0x33U,0x33U, 0x44U,0x44U
+        };
+        size_t required16 = 0U;
+        png_size = generic_fixture(png, 1U, 1U, 16U, 4U, 2U, 0U,
+            ga_pixels, filters);
+        CHECK(png_size != 0U);
+        status = tors_png_decode_rgba16(png, png_size, output,
+            sizeof(output), &required16, NULL);
+        CHECK(status == TORS_PNG_DECODE_OK);
+        CHECK(required16 == sizeof(expected_ga));
+        CHECK(memcmp(output, expected_ga, sizeof(expected_ga)) == 0);
+        png_size = generic_fixture(png, 1U, 1U, 16U, 6U, 4U, 0U,
+            rgba_pixels, filters);
         CHECK(png_size != 0U);
         status = tors_png_decode_rgba16(png, png_size, output,
             sizeof(output), &required16, NULL);
