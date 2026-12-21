@@ -152,8 +152,41 @@ static void test_big_endian_packed_12bit(void) {
         == TORS_R12A_INVALID_ARGUMENT);
 }
 
+
+static void test_tile_size_sweep_round_trip(void) {
+    enum { WIDTH = 67, HEIGHT = 53, COUNT = WIDTH * HEIGHT };
+    static const unsigned int tile_logs[] = {3U, 4U, 5U, 6U};
+    uint16_t original[COUNT];
+    uint16_t restored[COUNT];
+    uint8_t encoded[COUNT * 2U + 1024U];
+    size_t tile_index;
+    size_t encoded_size = 0U;
+
+    fill_smooth(original, WIDTH, HEIGHT);
+    for (tile_index = 0U;
+        tile_index < sizeof(tile_logs) / sizeof(tile_logs[0]);
+        ++tile_index) {
+        CHECK(tors_r12a_encode_with_tile_log2(original, WIDTH, HEIGHT,
+            tile_logs[tile_index], encoded, sizeof(encoded),
+            &encoded_size) == TORS_R12A_OK);
+        CHECK(encoded[5] == tile_logs[tile_index]);
+        CHECK(tors_r12a_decode(encoded, encoded_size, WIDTH, HEIGHT,
+            restored, COUNT) == TORS_R12A_OK);
+        CHECK(memcmp(original, restored, sizeof(original)) == 0);
+    }
+
+    CHECK(tors_r12a_encode_with_tile_log2(original, WIDTH, HEIGHT, 2U,
+        encoded, sizeof(encoded), &encoded_size) == TORS_R12A_INVALID_ARGUMENT);
+    CHECK(tors_r12a_encode_with_tile_log2(original, WIDTH, HEIGHT, 7U,
+        encoded, sizeof(encoded), &encoded_size) == TORS_R12A_INVALID_ARGUMENT);
+    CHECK(tors_r12a_encode(original, WIDTH, HEIGHT, encoded,
+        sizeof(encoded), &encoded_size) == TORS_R12A_OK);
+    CHECK(encoded[5] == 4U);
+}
+
 int main(void) {
     test_smooth_round_trip_and_reduction();
+    test_tile_size_sweep_round_trip();
     test_big_endian_packed_12bit();
     test_noise_uses_raw_fallback();
     test_small_and_partial_tiles();

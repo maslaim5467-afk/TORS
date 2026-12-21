@@ -62,11 +62,16 @@ static int metadata_ok(const uint8_t *p, size_t n) {
 
 int main(int argc, char **argv) {
     uint8_t *raw = NULL, *json = NULL, *repacked = NULL;
-    uint8_t *r12 = NULL, *r12a = NULL, *zbuf = NULL;
+    uint8_t *r12 = NULL, *r12a = NULL, *r12a_best = NULL, *zbuf = NULL;
     uint8_t *zstd_work = NULL, *zstd_best = NULL;
     uint16_t *samples = NULL, *decoded = NULL;
     size_t raw_n = 0U, json_n = 0U, repacked_n = 0U;
-    size_t r12_n = 0U, r12a_n = 0U, r12a_cap, r12_cap, i;
+    size_t r12_n = 0U, r12a_n[4] = {0U, 0U, 0U, 0U};
+    size_t r12a_best_n = 0U, r12a_cap, r12_cap, i, tile_index;
+    const unsigned int r12a_tile_logs[4] = {3U, 4U, 5U, 6U};
+    unsigned int r12a_best_tile_log2 = 4U;
+    double r12a_encode_s[4] = {0.0, 0.0, 0.0, 0.0};
+    double r12a_decode_s[4] = {0.0, 0.0, 0.0, 0.0};
     uLongf z_n;
     uLong z_cap;
     uLongf z_restore_n;
@@ -78,7 +83,7 @@ int main(int argc, char **argv) {
     uint16_t minv = 4095U, maxv = 0U;
     unsigned long long sum = 0ULL;
     clock_t t0, t1;
-    double enc_s, dec_s, z_s, z_dec_s, r12_dec_s;
+    double z_s, z_dec_s, r12_dec_s;
     char path[1024];
     FILE *report = NULL;
     size_t base_total, r12a_total, z_total, zstd_total, selected_total;
@@ -103,16 +108,17 @@ int main(int argc, char **argv) {
     repacked = (uint8_t *)malloc(RAW_BYTES);
     r12_cap = N * 2U;
     r12 = (uint8_t *)malloc(r12_cap);
-    r12a_cap = RAW_BYTES + (((size_t)W + 15U) / 16U) *
-        (((size_t)H + 15U) / 16U) + 16U;
+    r12a_cap = RAW_BYTES + (((size_t)W + 7U) / 8U) *
+        (((size_t)H + 7U) / 8U) + 16U;
     r12a = (uint8_t *)malloc(r12a_cap);
+    r12a_best = (uint8_t *)malloc(r12a_cap);
     z_cap = compressBound((uLong)raw_n);
     zbuf = (uint8_t *)malloc((size_t)z_cap);
     zstd_cap = ZSTD_compressBound(raw_n);
     zstd_work = (uint8_t *)malloc(zstd_cap);
     zstd_best = (uint8_t *)malloc(zstd_cap);
     if (samples == NULL || decoded == NULL || repacked == NULL ||
-        r12 == NULL || r12a == NULL || zbuf == NULL ||
+        r12 == NULL || r12a == NULL || r12a_best == NULL || zbuf == NULL ||
         zstd_work == NULL || zstd_best == NULL) {
         fprintf(stderr, "Allocation failure.\n"); goto done;
     }
@@ -139,20 +145,41 @@ int main(int argc, char **argv) {
     }
     t1 = clock(); r12_dec_s = (double)(t1 - t0) / CLOCKS_PER_SEC;
 
-    t0 = clock();
-    if (tors_r12a_encode(samples, W, H, r12a, r12a_cap, &r12a_n)
-        != TORS_R12A_OK) { fprintf(stderr, "R12A encode failed.\n"); goto done; }
-    t1 = clock(); enc_s = (double)(t1 - t0) / CLOCKS_PER_SEC;
+    for (tile_index = 0U; tile_index < 4U; ++tile_index) {
+        t0 = clock();
+        if (tors_r12a_encode_with_tile_log2(samples, W, H,
+            r12a_tile_logs[tile_index], r12a, r12a_cap, &r12a_n[tile_index])
+            != TORS_R12A_OK) {
+            fprintf(stderr, "R12A encode failed for tile size %u.\n",
+                1U << r12a_tile_logs[tile_index]);
+            goto done;
+        }
+        t1 = clock();
+        r12a_encode_s[tile_index] = (double)(t1 - t0) / CLOCKS_PER_SEC;
 
-    t0 = clock();
-    if (tors_r12a_decode(r12a, r12a_n, W, H, decoded, N) != TORS_R12A_OK)
-        { fprintf(stderr, "R12A decode failed.\n"); goto done; }
-    t1 = clock(); dec_s = (double)(t1 - t0) / CLOCKS_PER_SEC;
-    if (memcmp(samples, decoded, N * sizeof(uint16_t)) != 0 ||
-        tors_r12a_pack_12be(decoded, N, repacked, RAW_BYTES, &repacked_n)
-            != TORS_R12A_OK ||
-        repacked_n != raw_n || memcmp(raw, repacked, raw_n) != 0) {
-        fprintf(stderr, "R12A exact reconstruction failed.\n"); goto done;
+        t0 = clock();
+        if (tors_r12a_decode(r12a, r12a_n[tile_index], W, H, decoded, N)
+            != TORS_R12A_OK) {
+            fprintf(stderr, "R12A decode failed for tile size %u.\n",
+                1U << r12a_tile_logs[tile_index]);
+            goto done;
+        }
+        t1 = clock();
+        r12a_decode_s[tile_index] = (double)(t1 - t0) / CLOCKS_PER_SEC;
+
+        if (memcmp(samples, decoded, N * sizeof(uint16_t)) != 0 ||
+            tors_r12a_pack_12be(decoded, N, repacked, RAW_BYTES, &repacked_n)
+                != TORS_R12A_OK ||
+            repacked_n != raw_n || memcmp(raw, repacked, raw_n) != 0) {
+            fprintf(stderr, "R12A exact reconstruction failed for tile size %u.\n",
+                1U << r12a_tile_logs[tile_index]);
+            goto done;
+        }
+        if (r12a_best_n == 0U || r12a_n[tile_index] < r12a_best_n) {
+            r12a_best_n = r12a_n[tile_index];
+            r12a_best_tile_log2 = r12a_tile_logs[tile_index];
+            memcpy(r12a_best, r12a, r12a_best_n);
+        }
     }
 
     z_n = z_cap;
@@ -201,7 +228,7 @@ int main(int argc, char **argv) {
     }
 
     if (!path_join(path, sizeof(path), argv[3], "candidate.r12a") ||
-        !write_all(path, r12a, r12a_n)) goto done;
+        !write_all(path, r12a_best, r12a_best_n)) goto done;
     if (!path_join(path, sizeof(path), argv[3], "candidate.zlib") ||
         !write_all(path, zbuf, (size_t)z_n)) goto done;
     if (!path_join(path, sizeof(path), argv[3], "candidate.zstd") ||
@@ -213,14 +240,14 @@ int main(int argc, char **argv) {
     if (report == NULL) goto done;
 
     base_total = raw_n + json_n;
-    r12a_total = r12a_n + json_n;
+    r12a_total = r12a_best_n + json_n;
     z_total = (size_t)z_n + json_n;
     zstd_total = zstd_best_n + json_n;
     selected = "original_RAW_fallback";
     selected_payload = raw_n;
-    if (r12a_n < selected_payload) {
+    if (r12a_best_n < selected_payload) {
         selected = "TORS-R12A";
-        selected_payload = r12a_n;
+        selected_payload = r12a_best_n;
     }
     if ((size_t)z_n < selected_payload) {
         selected = "zlib_best_compression";
@@ -247,9 +274,20 @@ int main(int argc, char **argv) {
     fprintf(report, "previous_r12_varint_bytes=%zu\n", r12_n);
     fprintf(report, "previous_r12_sample_round_trip_exact=PASS\n");
     fprintf(report, "previous_r12_decode_cpu_seconds=%.6f\n", r12_dec_s);
-    fprintf(report, "r12a_candidate_bytes=%zu\n", r12a_n);
-    fprintf(report, "r12a_encode_cpu_seconds=%.6f\nr12a_decode_cpu_seconds=%.6f\n",
-        enc_s, dec_s);
+    fprintf(report, "r12a_tile_sweep=8,16,32,64\n");
+    for (tile_index = 0U; tile_index < 4U; ++tile_index) {
+        fprintf(report, "r12a_tile_%u_bytes=%zu\n",
+            1U << r12a_tile_logs[tile_index], r12a_n[tile_index]);
+        fprintf(report, "r12a_tile_%u_encode_cpu_seconds=%.6f\n",
+            1U << r12a_tile_logs[tile_index], r12a_encode_s[tile_index]);
+        fprintf(report, "r12a_tile_%u_decode_cpu_seconds=%.6f\n",
+            1U << r12a_tile_logs[tile_index], r12a_decode_s[tile_index]);
+        fprintf(report, "r12a_tile_%u_round_trip_exact=PASS\n",
+            1U << r12a_tile_logs[tile_index]);
+    }
+    fprintf(report, "r12a_best_tile_log2=%u\nr12a_best_tile_size=%u\n",
+        r12a_best_tile_log2, 1U << r12a_best_tile_log2);
+    fprintf(report, "r12a_candidate_bytes=%zu\n", r12a_best_n);
     fprintf(report, "r12a_sample_round_trip_exact=PASS\nr12a_packed_raw_round_trip_exact=PASS\n");
     fprintf(report, "zlib_level=9\nzlib_candidate_bytes=%lu\n", (unsigned long)z_n);
     fprintf(report, "zlib_encode_cpu_seconds=%.6f\nzlib_decode_cpu_seconds=%.6f\n",
@@ -285,7 +323,7 @@ int main(int argc, char **argv) {
 
 done:
     if (report != NULL) fclose(report);
-    free(raw); free(json); free(repacked); free(r12); free(r12a); free(zbuf);
+    free(raw); free(json); free(repacked); free(r12); free(r12a); free(r12a_best); free(zbuf);
     free(zstd_work); free(zstd_best);
     free(samples); free(decoded);
     return status;

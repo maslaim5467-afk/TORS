@@ -4,8 +4,9 @@
 #include <stdint.h>
 
 #define R12A_HEADER_SIZE 16U
-#define R12A_TILE_LOG2 4U
-#define R12A_TILE_SIZE 16U
+#define R12A_DEFAULT_TILE_LOG2 4U
+#define R12A_MIN_TILE_LOG2 3U
+#define R12A_MAX_TILE_LOG2 6U
 #define R12A_MAX_SAMPLE 4095U
 #define R12A_MAX_ZIGZAG 8190U
 
@@ -299,10 +300,11 @@ static void choose_block_coding(
     *selected_bits = best_bits;
 }
 
-tors_r12a_status tors_r12a_encode(
+tors_r12a_status tors_r12a_encode_with_tile_log2(
     const uint16_t *samples,
     size_t width,
     size_t height,
+    unsigned int tile_log2,
     uint8_t *output,
     size_t output_capacity,
     size_t *output_size
@@ -311,11 +313,15 @@ tors_r12a_status tors_r12a_encode(
     size_t i;
     size_t offset = R12A_HEADER_SIZE;
     size_t y0;
+    size_t tile_size;
 
     if (samples == NULL || output == NULL || output_size == NULL ||
-        !dimensions_valid(width, height, &count)) {
+        !dimensions_valid(width, height, &count) ||
+        tile_log2 < R12A_MIN_TILE_LOG2 ||
+        tile_log2 > R12A_MAX_TILE_LOG2) {
         return TORS_R12A_INVALID_ARGUMENT;
     }
+    tile_size = (size_t)1U << tile_log2;
     *output_size = 0U;
     for (i = 0U; i < count; ++i) {
         if (samples[i] > R12A_MAX_SAMPLE) {
@@ -331,19 +337,19 @@ tors_r12a_status tors_r12a_encode(
     output[2] = (uint8_t)'1';
     output[3] = (uint8_t)'2';
     output[4] = 1U;
-    output[5] = R12A_TILE_LOG2;
+    output[5] = (uint8_t)tile_log2;
     output[6] = 0U;
     output[7] = 0U;
     write_u32le(output + 8U, (uint32_t)width);
     write_u32le(output + 12U, (uint32_t)height);
 
-    for (y0 = 0U; y0 < height; y0 += R12A_TILE_SIZE) {
+    for (y0 = 0U; y0 < height; y0 += tile_size) {
         size_t x0;
         const size_t block_height =
-            height - y0 < R12A_TILE_SIZE ? height - y0 : R12A_TILE_SIZE;
-        for (x0 = 0U; x0 < width; x0 += R12A_TILE_SIZE) {
+            height - y0 < tile_size ? height - y0 : tile_size;
+        for (x0 = 0U; x0 < width; x0 += tile_size) {
             const size_t block_width =
-                width - x0 < R12A_TILE_SIZE ? width - x0 : R12A_TILE_SIZE;
+                width - x0 < tile_size ? width - x0 : tile_size;
             unsigned int mode;
             unsigned int parameter;
             size_t payload_bits;
@@ -391,6 +397,18 @@ tors_r12a_status tors_r12a_encode(
     return TORS_R12A_OK;
 }
 
+tors_r12a_status tors_r12a_encode(
+    const uint16_t *samples,
+    size_t width,
+    size_t height,
+    uint8_t *output,
+    size_t output_capacity,
+    size_t *output_size
+) {
+    return tors_r12a_encode_with_tile_log2(samples, width, height,
+        R12A_DEFAULT_TILE_LOG2, output, output_capacity, output_size);
+}
+
 tors_r12a_status tors_r12a_decode(
     const uint8_t *encoded,
     size_t encoded_size,
@@ -402,6 +420,7 @@ tors_r12a_status tors_r12a_decode(
     size_t count;
     size_t offset = R12A_HEADER_SIZE;
     size_t y0;
+    size_t tile_size;
 
     if (encoded == NULL || samples == NULL ||
         !dimensions_valid(width, height, &count)) {
@@ -413,20 +432,22 @@ tors_r12a_status tors_r12a_decode(
     if (encoded_size < R12A_HEADER_SIZE ||
         encoded[0] != (uint8_t)'T' || encoded[1] != (uint8_t)'R' ||
         encoded[2] != (uint8_t)'1' || encoded[3] != (uint8_t)'2' ||
-        encoded[4] != 1U || encoded[5] != R12A_TILE_LOG2 ||
+        encoded[4] != 1U || encoded[5] < R12A_MIN_TILE_LOG2 ||
+        encoded[5] > R12A_MAX_TILE_LOG2 ||
         encoded[6] != 0U || encoded[7] != 0U ||
         read_u32le(encoded + 8U) != (uint32_t)width ||
         read_u32le(encoded + 12U) != (uint32_t)height) {
         return TORS_R12A_CORRUPT_STREAM;
     }
 
-    for (y0 = 0U; y0 < height; y0 += R12A_TILE_SIZE) {
+    tile_size = (size_t)1U << encoded[5];
+    for (y0 = 0U; y0 < height; y0 += tile_size) {
         size_t x0;
         const size_t block_height =
-            height - y0 < R12A_TILE_SIZE ? height - y0 : R12A_TILE_SIZE;
-        for (x0 = 0U; x0 < width; x0 += R12A_TILE_SIZE) {
+            height - y0 < tile_size ? height - y0 : tile_size;
+        for (x0 = 0U; x0 < width; x0 += tile_size) {
             const size_t block_width =
-                width - x0 < R12A_TILE_SIZE ? width - x0 : R12A_TILE_SIZE;
+                width - x0 < tile_size ? width - x0 : tile_size;
             unsigned int mode;
             unsigned int parameter;
             size_t start_offset;

@@ -20,7 +20,7 @@ typedef enum tors_r12a_status {
  * TORS-R12A v1: adaptive block predictor + signed residual + Rice coding.
  *
  * Input is one unpacked uint16_t sample per pixel, row-major, with values
- * limited to 0..4095. Blocks are 16x16 (partial edge blocks are supported).
+ * limited to 0..4095. Blocks default to 16x16; the extended encoder supports 8x8, 16x16, 32x32, and 64x64 (partial edge blocks are supported).
  * Each block independently selects one of four reversible predictors and a
  * Rice parameter. If Rice coding is not smaller than packed 12-bit samples
  * for that block, the block is stored as packed 12-bit values instead.
@@ -37,6 +37,20 @@ tors_r12a_status tors_r12a_encode(
     const uint16_t *samples,
     size_t width,
     size_t height,
+    uint8_t *output,
+    size_t output_capacity,
+    size_t *output_size
+);
+
+/*
+ * Extended encoder. tile_log2 selects a square block size of 2^tile_log2
+ * pixels. Supported values are 3..6 (8, 16, 32, or 64).
+ */
+tors_r12a_status tors_r12a_encode_with_tile_log2(
+    const uint16_t *samples,
+    size_t width,
+    size_t height,
+    unsigned int tile_log2,
     uint8_t *output,
     size_t output_capacity,
     size_t *output_size
