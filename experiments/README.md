@@ -984,27 +984,29 @@ scatter pass samples into the final raster exactly, including packed data.
 - Independent verifier: `experiments/formats/png/tools/verify_decoder_with_pillow.py`
 - Provenance: `experiments/formats/png/corpus/README.md`
 
-The C tests include an 8×8 RGB8 image and a 9×9 packed 1-bit grayscale image.
-The workflow also fetches the pinned PNG Suite sample `basi6a08.png`, verifies
-its Git blob identifier, inspects its structure, decodes it with TORS, and
-compares every decoded byte with Pillow.
+The C tests include Adam7 fixtures for 8×8 RGB8, 9×9 packed 1-bit grayscale,
+5×7 16-bit grayscale, and 13×11 packed 4-bit palette indices. The workflow
+also fetches four pinned PNG Suite samples (`basi6a08`, `basi0g04`,
+`basi0g16`, and `basi3p04`), verifies each Git blob identifier, inspects
+each structure, decodes with TORS, and compares every decoded byte with
+Pillow.
 
 ### Observed result — 2026-12-21
 
-- Source: PNG Suite `basi6a08.png`, pinned at `gagern/pngjs2` commit
-  `7f456bacda07112e5047965cb4a0dfe1325c2190`.
-- Source size: 361 bytes.
-- Profile: 32×32, 8-bit RGBA, Adam7 interlaced.
-- Git blob ID: `aecb32e0d9e347ccdcab5d7fdad2dde7aef9da8a`.
-- Source SHA-256:
-  `fe70ea20c8447e82abb7bc9dd05344a61a4631cc69e0974378df8f6263af0337`.
-- Decoded output: 4,096 bytes.
-- Pillow comparison: **PASS — every byte matched**.
-- Decoded output SHA-256:
-  `2eb6a2cb3166e9c188add371157e9f81caa18fdf34d218844ed930b53b7431d2`.
-
-The exact per-sample details are recorded in
+Four PNG Suite samples were pinned at `gagern/pngjs2` commit
+`7f456bacda07112e5047965cb4a0dfe1325c2190`. Each source Git blob and
+SHA-256 is recorded in the
 [Adam7 reference decode report](formats/png/decoder/adam7-pngsuite-001.md).
+
+| Sample | Profile | Source bytes | Decoded bytes | Pillow comparison |
+|---|---|---:|---:|---|
+| `basi6a08.png` | 32×32, 8-bit RGBA | 361 | 4,096 | **PASS** |
+| `basi0g04.png` | 32×32, 4-bit grayscale | 247 | 512 | **PASS** |
+| `basi0g16.png` | 32×32, 16-bit grayscale | 299 | 2,048 | **PASS** |
+| `basi3p04.png` | 32×32, 4-bit indexed palette | 327 | 512 | **PASS** |
+
+Every decoded byte matched Pillow's independently decoded representation
+for all four samples.
 The dedicated PNG workflow
 [50807573530](https://github.com/maslaim5467-afk/TORS/actions/runs/50807573530)
 and the C17 build/test workflow
@@ -1013,8 +1015,8 @@ both completed successfully.
 
 ### Limits
 
-This is exact reconstruction evidence for one real 8-bit RGBA Adam7 file plus
-the two synthetic fixtures. It does not establish all Adam7 bit depths,
-color types, or PNG ancillary-chunk behavior. Palette expansion, tRNS
+This is exact reconstruction evidence for four real Adam7 profiles plus four
+synthetic fixtures. It does not establish every Adam7 bit depth, color type,
+or PNG ancillary-chunk behavior. Palette expansion, tRNS
 application, color management, and TORS-PNG compression remain outside the
 current decoder scope. No file-size or network-saving claim is made.
