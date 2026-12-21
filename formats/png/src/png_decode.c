@@ -100,7 +100,8 @@ tors_png_decode_status tors_png_decode_scanlines(
         uint32_t len = read_be32_decode(png + offset);
         const uint8_t *type = png + offset + 4U;
         if (memcmp(type, "IDAT", 4U) == 0) {
-            if ((size_t)len > idat_size - idat_pos) {
+            if (idat_pos > idat_size ||
+                (size_t)len > idat_size - idat_pos) {
                 free(idat); free(filtered);
                 return TORS_PNG_DECODE_INVALID_PNG;
             }
