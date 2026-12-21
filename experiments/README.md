@@ -704,3 +704,33 @@ camera metadata, or cryptographic integrity field.
 No mobile-network saving is claimed. The encoded candidate must be selected
 before transmission, and later transfer testing must count the complete bytes
 crossing the relevant network boundary.
+
+
+### Observed synthetic results — 2026-12-21
+
+GitHub Actions run [50790774324](https://github.com/maslaim5467-afk/TORS/actions/runs/50790774324)
+completed successfully on Ubuntu 26.04 with GCC 15.2.0 using the CMake
+Release configuration. All five CTest suites passed, including
+\`tors-r12a-tests\`. The benchmark used 256 × 256 = 65,536 generated samples.
+
+| Deterministic input | Packed 12-bit baseline | Previous R12 varint | R12A candidate | R12A + original fallback |
+|---|---:|---:|---:|---:|
+| Smooth gradient | 98,304 bytes | 65,540 bytes | 33,101 bytes | 33,101 bytes |
+| Piecewise edges | 98,304 bytes | 65,552 bytes | 33,252 bytes | 33,252 bytes |
+| Deterministic noise | 98,304 bytes | 129,063 bytes | 98,576 bytes | 98,304 bytes |
+
+The measured reductions for the smooth and piecewise-edge patterns were
+**66.328%** and **66.174%**, respectively, against the packed 12-bit baseline.
+For deterministic noise, the R12A candidate was 272 bytes larger than the
+baseline; the caller-side minimum-size policy therefore selected the original
+packed representation and reported 0% saving. All three R12A decodes matched
+the generated input sample arrays exactly.
+
+These results demonstrate that block-local predictor and Rice-parameter
+selection can help on the tested synthetic spatial patterns, while the
+raw-block fallback avoids making the noisy case worse at the selection layer.
+They are not evidence of similar gains on camera sensor data. The benchmark
+does not measure encode/decode latency, peak memory, packed-file parsing,
+camera metadata, or bytes transferred over a network. The next decisive test
+is the real 3280 × 3280 RAW sample after its actual packing and byte order
+have been independently verified.
