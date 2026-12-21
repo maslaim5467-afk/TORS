@@ -1,6 +1,6 @@
 # TORS-PNG — Research Module
 
-**Status:** Research prototype: PNG container inspector, not a supported TORS codec.  
+**Status:** Research prototype: structural inspector and limited scanline decoder; no TORS PNG compression codec.  
 **Language baseline:** C17.
 
 ## Purpose
@@ -44,9 +44,9 @@ The inspector currently checks:
 It reports dimensions, bit depth, color type, interlace method, chunk count,
 and compressed IDAT payload bytes.
 
-It does **not** decompress IDAT, reverse PNG scanline filters, decode pixels,
-validate every ancillary-chunk rule or all cross-chunk semantic constraints,
-or preserve ancillary metadata in a transformed representation. The
+The inspector itself does **not** decompress IDAT or decode pixels. It also
+does not validate every ancillary-chunk rule or all cross-chunk semantic
+constraints, or preserve ancillary metadata in a transformed representation. The
 synthetic tests validate selected parser rules. The committed reference PNG
 adds one real-world structural/CRC test, not proof of broad PNG compatibility.
 
@@ -77,22 +77,28 @@ The output is the unfiltered packed scanline byte stream: sample bit depth and
 byte order are retained, palette indices remain indices, and no display color
 conversion is performed. This first increment supports non-interlaced PNG
 only. Adam7, palette expansion, tRNS application, color management, and
-TORS-specific compression are not implemented. The dedicated PNG workflow also decodes the committed 5472×3080 reference
-image and compares every reconstructed packed scanline byte against an
-independent Pillow decode. The comparison is profile-aware and currently
-covers 8-bit PNG color types 0, 2, 3, 4, and 6; 16-bit grayscale; and
-1/2/4-bit grayscale or indexed-color samples. Unsupported reference profiles
-fail the verifier instead of silently weakening the comparison. This result
-validates only the committed reference image and the verifier's listed
-profiles; it does not establish full PNG compatibility. The module remains a
-research library, not a declaration that PNG is fully supported.
+TORS-specific compression are not implemented.
+
+### Real reference-image comparison
+
+The dedicated PNG workflow decodes the committed 5472×3080 reference image
+and compares every reconstructed packed scanline byte against an independent
+Pillow decode. The sample is 8-bit RGB (color type 2), non-interlaced. All
+50,561,280 decoded bytes matched exactly. The decoded output SHA-256 is
+`494eda2e8fafdcc95420dc6f70c634f4aaa8fd6f165f02171dd1299a7f4a7aba`.
+
+The complete sample details and reproducible workflow are recorded in
+[PNG reference decode experiment 001](../../experiments/formats/png/decoder/reference-decode-001.md).
+This validates one real image and profile, not full PNG compatibility. The
+module remains a research library, not a declaration that PNG is fully
+supported.
 
 ## Research plan
 
 1. Expand the corpus across color types, bit depths, interlace modes, palettes,
    transparency, and ancillary chunks.
 2. Validate the inspector against independent PNG implementations.
-3. Extend decoder tests across remaining legal color types and bit depths, malformed zlib streams, and a broader corpus; then add Adam7 support. Multi-row predictor dependencies and split-IDAT concatenation are covered synthetically, and the current reference PNG is compared byte-for-byte against Pillow's independent decoded pixels.
+3. Extend decoder tests across remaining legal color types and bit depths, malformed zlib streams, and a broader real-image corpus; then add Adam7 support. Multi-row predictor dependencies and split-IDAT concatenation are covered synthetically, and the current reference PNG is compared byte-for-byte against Pillow's independent decoded pixels.
 4. Measure existing PNG compression behavior before proposing a new method. The first screening run is recorded in `experiments/formats/png/baselines/report.md` with machine-readable data in `results.json`; it found negligible gains from generic wrappers, no gain from AdvanceCOMP, and a larger PNGCrush output.
 5. Explore reversible filtering/prediction and entropy coding independently.
 6. Specify a versioned TORS-PNG container/protocol only after experiments show
