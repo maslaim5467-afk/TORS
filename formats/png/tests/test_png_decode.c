@@ -872,6 +872,33 @@ int main(void) {
         CHECK(required16 == 8U);
     }
 
+
+    /* A legal IHDR whose RGBA16 raster size overflows size_t is rejected. */
+    {
+        uint8_t oversized_png[128];
+        uint8_t ihdr[13] = {0};
+        size_t oversized_size = 8U;
+        size_t required16 = 99U;
+        oversized_png[0] = 0x89U; oversized_png[1] = 'P';
+        oversized_png[2] = 'N'; oversized_png[3] = 'G';
+        oversized_png[4] = 13U; oversized_png[5] = 10U;
+        oversized_png[6] = 26U; oversized_png[7] = 10U;
+        put32(ihdr, 0x7fffffffU);
+        put32(ihdr + 4U, 0x7fffffffU);
+        ihdr[8] = 16U;
+        ihdr[9] = 6U;
+        oversized_size = chunk(oversized_png, oversized_size,
+            "IHDR", ihdr, 13U);
+        oversized_size = chunk(oversized_png, oversized_size,
+            "IDAT", NULL, 0U);
+        oversized_size = chunk(oversized_png, oversized_size,
+            "IEND", NULL, 0U);
+        status = tors_png_decode_rgba16(oversized_png, oversized_size,
+            NULL, 0U, &required16, NULL);
+        CHECK(status == TORS_PNG_DECODE_SIZE_OVERFLOW);
+        CHECK(required16 == 0U);
+    }
+
     puts("PNG scanline decoder tests passed");
     return 0;
 }
