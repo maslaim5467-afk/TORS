@@ -32,7 +32,7 @@ jobs:
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 
       - name: Build PNG research targets
-        run: cmake --build build --parallel --target tors-format-png-inspect tors-format-png-tests
+        run: cmake --build build --parallel --target tors-format-png-inspect tors-format-png-tests tors-format-png-decoder-tests
 
       - name: Run PNG inspector tests
-        run: ctest --test-dir build --output-on-failure -R "^tors-format-png-tests$"
+        run: ctest --test-dir build --output-on-failure -R "^tors-format-png-(tests|decoder-tests)$"
