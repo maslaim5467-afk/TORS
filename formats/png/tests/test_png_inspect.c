@@ -29,6 +29,28 @@ static void refresh_ihdr_crc(uint8_t *png) {
     put_be32(png + 29U, (uint32_t)crc);
 }
 
+
+static size_t insert_before_idat(uint8_t *png, size_t size,
+    const char type[4], const uint8_t *payload, uint32_t length) {
+    uint8_t temporary[256];
+    size_t offset = 8U, inserted;
+    while (offset + 12U <= size) {
+        uint32_t chunk_length =
+            ((uint32_t)png[offset] << 24) |
+            ((uint32_t)png[offset + 1U] << 16) |
+            ((uint32_t)png[offset + 2U] << 8) | png[offset + 3U];
+        if (memcmp(png + offset + 4U, "IDAT", 4U) == 0) break;
+        offset += (size_t)chunk_length + 12U;
+    }
+    if (offset + 12U > size || size + length + 12U > sizeof(temporary))
+        return 0U;
+    memcpy(temporary, png, offset);
+    inserted = append_chunk(temporary, offset, type, payload, length);
+    memcpy(temporary + inserted, png + offset, size - offset);
+    memcpy(png, temporary, inserted + size - offset);
+    return inserted + size - offset;
+}
+
 static size_t make_png(uint8_t *out) {
     static const uint8_t signature[8] =
         {0x89U, 0x50U, 0x4eU, 0x47U, 0x0dU, 0x0aU, 0x1aU, 0x0aU};
@@ -89,6 +111,53 @@ int main(void) {
     if (tors_png_inspect(png, size, &report) != TORS_PNG_BAD_CHUNK_ORDER) {
         fprintf(stderr, "invalid chunk-type test failed\n");
         return 1;
+    }
+
+
+    /* Truecolor tRNS requires exactly six bytes and must be unique. */
+    {
+        static const uint8_t valid_key[6] = {0U, 1U, 0U, 2U, 0U, 3U};
+        static const uint8_t short_key[5] = {0U, 1U, 0U, 2U, 0U};
+        size = make_png(png);
+        size = insert_before_idat(png, size, "tRNS",
+            valid_key, sizeof(valid_key));
+        if (size == 0U ||
+            tors_png_inspect(png, size, &report) != TORS_PNG_OK) {
+            fprintf(stderr, "valid truecolor tRNS test failed\n");
+            return 1;
+        }
+        size = make_png(png);
+        size = insert_before_idat(png, size, "tRNS",
+            short_key, sizeof(short_key));
+        if (size == 0U ||
+            tors_png_inspect(png, size, &report) != TORS_PNG_BAD_CHUNK_ORDER) {
+            fprintf(stderr, "invalid truecolor tRNS length test failed\n");
+            return 1;
+        }
+        size = make_png(png);
+        size = insert_before_idat(png, size, "tRNS",
+            valid_key, sizeof(valid_key));
+        size = insert_before_idat(png, size, "tRNS",
+            valid_key, sizeof(valid_key));
+        if (size == 0U ||
+            tors_png_inspect(png, size, &report) != TORS_PNG_BAD_CHUNK_ORDER) {
+            fprintf(stderr, "duplicate tRNS test failed\n");
+            return 1;
+        }
+    }
+
+    /* Alpha-bearing color types must not contain a tRNS chunk. */
+    {
+        static const uint8_t key[6] = {0U, 0U, 0U, 0U, 0U, 0U};
+        size = make_png(png);
+        png[25U] = 6U; /* RGBA */
+        refresh_ihdr_crc(png);
+        size = insert_before_idat(png, size, "tRNS", key, sizeof(key));
+        if (size == 0U ||
+            tors_png_inspect(png, size, &report) != TORS_PNG_BAD_CHUNK_ORDER) {
+            fprintf(stderr, "tRNS forbidden for RGBA test failed\n");
+            return 1;
+        }
     }
 
     puts("TORS PNG inspector tests: PASS");
