@@ -934,9 +934,11 @@ pixel reconstruction, not compression.
 - Technical notes: `docs/formats/PNG_RESEARCH.md`
 
 The synthetic tests exercise all 25 first-row/second-row filter combinations
-(0–4) on a 2×2 RGB8 image, two concatenated IDAT chunks, and rejection of an
-invalid filter value. The real-image test decodes the reference PNG through
-TORS and compares the packed scanline output byte-for-byte with Pillow.
+(0–4) on a 2×2 RGB8 image, two concatenated IDAT chunks, packed 1-bit
+grayscale, packed 4-bit palette indices, 16-bit grayscale, RGBA8, rejection
+of an invalid filter, corrupted zlib input, and explicit Adam7 rejection. The
+real-image test decodes the reference PNG through TORS and compares the packed
+scanline output byte-for-byte with Pillow.
 
 ### Observed real-image result — 2026-12-21
 
