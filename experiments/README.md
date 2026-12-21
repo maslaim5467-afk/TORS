@@ -786,3 +786,45 @@ orders, row padding, endianness, or camera-specific sensor layouts. It is an
 offline encoding experiment: the source is downloaded before candidate
 generation, so it does not measure network savings. Encoder/decoder CPU time
 is recorded separately from data-size results.
+
+
+## Experiment 14 — real packed RAW test for TORS-R12A
+
+### Source and metadata
+
+The source is \`IMG_0001__frame.raw\` from the public
+[\`imageio/test_images\` repository](https://github.com/imageio/test_images).
+Its companion JSON declares 3280 × 3280 pixels, \`rawPacked\` representation,
+12 bits per pixel, big-endian pixel packing, a 2 × 2 mosaic
+\`r,gr:gb,b\`, and upper-left pixel \`b\`.
+
+The workflow pins both Git blob identifiers and verifies the downloaded files
+against them before decoding. The expected RAW payload is 16,137,600 bytes.
+
+### Packing interpretation
+
+The first implementation uses this 12-bit big-endian pair layout:
+\`b0 = sample0 >> 4\`,
+\`b1 = ((sample0 & 0x0f) << 4) | (sample1 >> 8)\`,
+\`b2 = sample1 & 0xff\`.
+
+The C17 helpers \`tors_r12a_unpack_12be\` and \`tors_r12a_pack_12be\` handle
+this representation. Byte-for-byte repacking is required before accepting a
+compression measurement. This proves reversibility of the byte mapping, but
+does not by itself prove every sensor sample's semantic interpretation.
+
+### Measurements
+
+The C17 trial compares original packed RAW, the earlier R12 varint transform,
+R12A, and zlib best-compression as a generic lossless baseline. R12A output is
+decoded, compared sample-for-sample, and repacked to the original byte layout.
+The original JSON sidecar is preserved unchanged and included in combined
+payload-plus-metadata size totals. The full R12A header and per-block control
+bytes count toward the candidate size.
+
+### Limits
+
+The original RAW and JSON are downloaded before the offline experiment, so
+this is not evidence of network savings. The test covers the RAW payload codec,
+not a complete camera-file container. If R12A is not smaller, selection falls
+back to the original representation.

@@ -489,3 +489,56 @@ tors_r12a_status tors_r12a_decode(
     }
     return TORS_R12A_OK;
 }
+
+
+tors_r12a_status tors_r12a_unpack_12be(
+    const uint8_t *packed, size_t packed_size,
+    uint16_t *samples, size_t sample_capacity, size_t sample_count
+) {
+    size_t i;
+    size_t expected;
+    if (packed == NULL || samples == NULL || sample_count == 0U ||
+        (sample_count & 1U) != 0U || sample_count / 2U > SIZE_MAX / 3U) {
+        return TORS_R12A_INVALID_ARGUMENT;
+    }
+    expected = (sample_count / 2U) * 3U;
+    if (packed_size != expected) return TORS_R12A_CORRUPT_STREAM;
+    if (sample_capacity < sample_count) return TORS_R12A_BUFFER_TOO_SMALL;
+    for (i = 0U; i < sample_count; i += 2U) {
+        const size_t p = (i / 2U) * 3U;
+        samples[i] = (uint16_t)(((uint16_t)packed[p] << 4U) |
+            ((uint16_t)packed[p + 1U] >> 4U));
+        samples[i + 1U] = (uint16_t)((((uint16_t)packed[p + 1U] & 15U) << 8U) |
+            (uint16_t)packed[p + 2U]);
+    }
+    return TORS_R12A_OK;
+}
+
+tors_r12a_status tors_r12a_pack_12be(
+    const uint16_t *samples, size_t sample_count,
+    uint8_t *packed, size_t packed_capacity, size_t *packed_size
+) {
+    size_t expected;
+    size_t i;
+    if (samples == NULL || packed == NULL || packed_size == NULL ||
+        sample_count == 0U || (sample_count & 1U) != 0U ||
+        sample_count / 2U > SIZE_MAX / 3U) {
+        return TORS_R12A_INVALID_ARGUMENT;
+    }
+    *packed_size = 0U;
+    expected = (sample_count / 2U) * 3U;
+    if (packed_capacity < expected) return TORS_R12A_BUFFER_TOO_SMALL;
+    for (i = 0U; i < sample_count; i += 2U) {
+        const uint16_t a = samples[i];
+        const uint16_t b = samples[i + 1U];
+        const size_t p = (i / 2U) * 3U;
+        if (a > R12A_MAX_SAMPLE || b > R12A_MAX_SAMPLE) {
+            return TORS_R12A_VALUE_OUT_OF_RANGE;
+        }
+        packed[p] = (uint8_t)(a >> 4U);
+        packed[p + 1U] = (uint8_t)(((a & 15U) << 4U) | (b >> 8U));
+        packed[p + 2U] = (uint8_t)b;
+    }
+    *packed_size = expected;
+    return TORS_R12A_OK;
+}

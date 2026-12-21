@@ -1,422 +1,200 @@
 #include "tors/tors_r12.h"
 #include "tors/tors_r12a.h"
 
-#include <curl/curl.h>
-#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <zlib.h>
 
-#define RAW_WIDTH 3280U
-#define RAW_HEIGHT 3280U
-#define RAW_SAMPLE_COUNT ((size_t)RAW_WIDTH * (size_t)RAW_HEIGHT)
-#define RAW_BYTE_COUNT ((RAW_SAMPLE_COUNT * 12U) / 8U)
-#define RAW_URL "https://raw.githubusercontent.com/imageio/test_images/main/IMG_0001__frame.raw"
-#define EXPECTED_GIT_BLOB_SHA1 "28f0c415c8980b89c39c33db2190a9ee7922f55e"
-#define R12A_TILE_SIZE 16U
-#define R12A_HEADER_BYTES 16U
+#define W 3280U
+#define H 3280U
+#define N ((size_t)W * (size_t)H)
+#define RAW_BYTES ((N / 2U) * 3U)
+#define RAW_BLOB "28f0c415c8980b89c39c33db2190a9ee7922f55e"
+#define JSON_BLOB "6c5c85d75427b2759c9732dffbbf9db8736aa8c6"
 
-typedef struct download_buffer {
-    uint8_t *data;
-    size_t size;
-    size_t capacity;
-    int overflow;
-} download_buffer;
-
-static size_t curl_write_data(
-    char *data,
-    size_t size,
-    size_t member_count,
-    void *user_data
-) {
-    download_buffer *buffer = (download_buffer *)user_data;
-    size_t bytes;
-
-    if (member_count != 0U && size > SIZE_MAX / member_count) {
-        buffer->overflow = 1;
-        return 0U;
+static uint8_t *read_all(const char *path, size_t *length) {
+    FILE *f = fopen(path, "rb");
+    long n;
+    uint8_t *p;
+    if (f == NULL) return NULL;
+    if (fseek(f, 0L, SEEK_END) != 0 || (n = ftell(f)) < 0L ||
+        fseek(f, 0L, SEEK_SET) != 0) { fclose(f); return NULL; }
+    p = (uint8_t *)malloc(n == 0L ? 1U : (size_t)n);
+    if (p == NULL || fread(p, 1U, (size_t)n, f) != (size_t)n) {
+        free(p); fclose(f); return NULL;
     }
-    bytes = size * member_count;
-    if (bytes > buffer->capacity - buffer->size) {
-        buffer->overflow = 1;
-        return 0U;
-    }
-    memcpy(buffer->data + buffer->size, data, bytes);
-    buffer->size += bytes;
-    return bytes;
+    if (fclose(f) != 0) { free(p); return NULL; }
+    *length = (size_t)n;
+    return p;
 }
 
-static int download_raw(
-    uint8_t *destination,
-    size_t capacity,
-    size_t *downloaded,
-    long *http_status
-) {
-    CURL *curl;
-    CURLcode result;
-    download_buffer buffer;
-    long status = 0L;
-
-    buffer.data = destination;
-    buffer.size = 0U;
-    buffer.capacity = capacity;
-    buffer.overflow = 0;
-
-    if (curl_global_init(CURL_GLOBAL_DEFAULT) != CURLE_OK) {
-        return 0;
-    }
-    curl = curl_easy_init();
-    if (curl == NULL) {
-        curl_global_cleanup();
-        return 0;
-    }
-
-    (void)curl_easy_setopt(curl, CURLOPT_URL, RAW_URL);
-    (void)curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
-    (void)curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 8L);
-    (void)curl_easy_setopt(curl, CURLOPT_FAILONERROR, 1L);
-    (void)curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 30L);
-    (void)curl_easy_setopt(curl, CURLOPT_TIMEOUT, 300L);
-    (void)curl_easy_setopt(curl, CURLOPT_USERAGENT, "TORS-R12A-research/1.0");
-    (void)curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, curl_write_data);
-    (void)curl_easy_setopt(curl, CURLOPT_WRITEDATA, &buffer);
-
-    result = curl_easy_perform(curl);
-    (void)curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
-    curl_easy_cleanup(curl);
-    curl_global_cleanup();
-
-    *downloaded = buffer.size;
-    *http_status = status;
-    return result == CURLE_OK && !buffer.overflow && status == 200L;
-}
-
-static int unpack_12bit_be(
-    const uint8_t *packed,
-    size_t packed_size,
-    uint16_t *samples,
-    size_t sample_count
-) {
-    size_t pair;
-
-    if (packed == NULL || samples == NULL ||
-        (sample_count & 1U) != 0U ||
-        packed_size != (sample_count / 2U) * 3U) {
-        return 0;
-    }
-
-    for (pair = 0U; pair < sample_count / 2U; ++pair) {
-        const size_t byte_offset = pair * 3U;
-        samples[pair * 2U] = (uint16_t)(
-            ((uint16_t)packed[byte_offset] << 4U) |
-            ((uint16_t)packed[byte_offset + 1U] >> 4U)
-        );
-        samples[pair * 2U + 1U] = (uint16_t)(
-            (((uint16_t)packed[byte_offset + 1U] & 0x0fU) << 8U) |
-            (uint16_t)packed[byte_offset + 2U]
-        );
-    }
-    return 1;
-}
-
-static int pack_12bit_be(
-    const uint16_t *samples,
-    size_t sample_count,
-    uint8_t *packed,
-    size_t packed_capacity
-) {
-    size_t pair;
-    const size_t required = (sample_count / 2U) * 3U;
-
-    if (samples == NULL || packed == NULL ||
-        (sample_count & 1U) != 0U || packed_capacity < required) {
-        return 0;
-    }
-
-    for (pair = 0U; pair < sample_count / 2U; ++pair) {
-        const uint16_t first = samples[pair * 2U];
-        const uint16_t second = samples[pair * 2U + 1U];
-        const size_t byte_offset = pair * 3U;
-
-        if (first > 4095U || second > 4095U) {
-            return 0;
-        }
-        packed[byte_offset] = (uint8_t)(first >> 4U);
-        packed[byte_offset + 1U] = (uint8_t)(
-            ((first & 0x0fU) << 4U) | (second >> 8U)
-        );
-        packed[byte_offset + 2U] = (uint8_t)second;
-    }
-    return 1;
-}
-
-static int write_file(
-    const char *path,
-    const uint8_t *data,
-    size_t size
-) {
-    FILE *file = fopen(path, "wb");
+static int write_all(const char *path, const uint8_t *p, size_t n) {
+    FILE *f = fopen(path, "wb");
     int ok;
-
-    if (file == NULL) {
-        return 0;
-    }
-    ok = fwrite(data, 1U, size, file) == size;
-    if (fclose(file) != 0) {
-        ok = 0;
-    }
+    if (f == NULL) return 0;
+    ok = fwrite(p, 1U, n, f) == n;
+    if (fclose(f) != 0) ok = 0;
     return ok;
 }
 
-static double elapsed_seconds(clock_t start, clock_t finish) {
-    if (start == (clock_t)-1 || finish == (clock_t)-1) {
-        return -1.0;
-    }
-    return (double)(finish - start) / (double)CLOCKS_PER_SEC;
+static int path_join(char *out, size_t cap, const char *dir, const char *name) {
+    int n = snprintf(out, cap, "%s/%s", dir, name);
+    return n >= 0 && (size_t)n < cap;
+}
+
+static int metadata_ok(const uint8_t *p, size_t n) {
+    char *s = (char *)malloc(n + 1U);
+    int ok;
+    if (s == NULL) return 0;
+    memcpy(s, p, n); s[n] = '\0';
+    ok = strstr(s, "\"width\" : 3280") != NULL &&
+         strstr(s, "\"height\" : 3280") != NULL &&
+         strstr(s, "\"representation\" : \"rawPacked\"") != NULL &&
+         strstr(s, "\"endianness\" : \"big\"") != NULL &&
+         strstr(s, "\"bitsPerPixel\" : 12") != NULL &&
+         strstr(s, "\"upperLeftPixel\" : \"b\"") != NULL;
+    free(s);
+    return ok;
 }
 
 int main(int argc, char **argv) {
-    const char *output_directory;
-    char original_path[1024];
-    char reconstructed_path[1024];
-    char report_path[1024];
-    uint8_t *raw = NULL;
-    uint8_t *repacked = NULL;
-    uint8_t *r12_encoded = NULL;
-    uint8_t *r12a_encoded = NULL;
-    uint16_t *samples = NULL;
-    uint16_t *restored = NULL;
-    size_t downloaded = 0U;
-    long http_status = 0L;
-    size_t r12_size = 0U;
-    size_t r12a_size = 0U;
-    size_t r12_capacity;
-    size_t r12a_capacity;
-    size_t tile_columns;
-    size_t tile_rows;
-    size_t tile_count;
-    size_t selected_r12a_size;
-    size_t selected_r12_size;
-    int64_t r12a_saving;
-    int64_t r12_saving;
-    clock_t start;
-    clock_t finish;
-    double r12_encode_seconds;
-    double r12_decode_seconds;
-    double r12a_encode_seconds;
-    double r12a_decode_seconds;
-    int exit_code = EXIT_FAILURE;
+    uint8_t *raw = NULL, *json = NULL, *repacked = NULL;
+    uint8_t *r12 = NULL, *r12a = NULL, *zbuf = NULL;
+    uint16_t *samples = NULL, *decoded = NULL;
+    size_t raw_n = 0U, json_n = 0U, repacked_n = 0U;
+    size_t r12_n = 0U, r12a_n = 0U, r12a_cap, r12_cap, i;
+    uLongf z_n;
+    uLong z_cap;
+    uint16_t minv = 4095U, maxv = 0U;
+    unsigned long long sum = 0ULL;
+    clock_t t0, t1;
+    double enc_s, dec_s, z_s;
+    char path[1024];
     FILE *report = NULL;
+    size_t base_total, r12a_total, z_total, selected_total;
+    const char *selected;
+    int status = EXIT_FAILURE;
 
-    if (argc != 2) {
-        fprintf(stderr, "Usage: %s OUTPUT_DIRECTORY\n", argv[0]);
+    if (argc != 4) {
+        fprintf(stderr, "Usage: %s input.raw input.json output-dir\n", argv[0]);
         return EXIT_FAILURE;
     }
-    output_directory = argv[1];
-
-    if (snprintf(original_path, sizeof(original_path), "%s/original.raw",
-        output_directory) >= (int)sizeof(original_path) ||
-        snprintf(reconstructed_path, sizeof(reconstructed_path),
-            "%s/reconstructed.raw", output_directory) >=
-            (int)sizeof(reconstructed_path) ||
-        snprintf(report_path, sizeof(report_path), "%s/report.txt",
-            output_directory) >= (int)sizeof(report_path)) {
-        fprintf(stderr, "Output path is too long.\n");
-        return EXIT_FAILURE;
+    raw = read_all(argv[1], &raw_n);
+    json = read_all(argv[2], &json_n);
+    if (raw == NULL || json == NULL || raw_n != RAW_BYTES ||
+        !metadata_ok(json, json_n)) {
+        fprintf(stderr, "Input files or RAW metadata do not match fixture.\n");
+        goto done;
     }
 
-    tile_columns = ((size_t)RAW_WIDTH + R12A_TILE_SIZE - 1U) /
-        R12A_TILE_SIZE;
-    tile_rows = ((size_t)RAW_HEIGHT + R12A_TILE_SIZE - 1U) /
-        R12A_TILE_SIZE;
-    if (tile_columns > SIZE_MAX / tile_rows) {
-        fprintf(stderr, "Tile count overflow.\n");
-        goto cleanup;
-    }
-    tile_count = tile_columns * tile_rows;
-    if (RAW_BYTE_COUNT > SIZE_MAX - tile_count - R12A_HEADER_BYTES - 64U) {
-        fprintf(stderr, "R12A capacity overflow.\n");
-        goto cleanup;
-    }
-    r12_capacity = RAW_SAMPLE_COUNT * 2U;
-    r12a_capacity = RAW_BYTE_COUNT + tile_count + R12A_HEADER_BYTES + 64U;
-
-    raw = (uint8_t *)malloc(RAW_BYTE_COUNT);
-    repacked = (uint8_t *)malloc(RAW_BYTE_COUNT);
-    samples = (uint16_t *)malloc(RAW_SAMPLE_COUNT * sizeof(uint16_t));
-    restored = (uint16_t *)malloc(RAW_SAMPLE_COUNT * sizeof(uint16_t));
-    r12_encoded = (uint8_t *)malloc(r12_capacity);
-    r12a_encoded = (uint8_t *)malloc(r12a_capacity);
-    if (raw == NULL || repacked == NULL || samples == NULL ||
-        restored == NULL || r12_encoded == NULL || r12a_encoded == NULL) {
-        fprintf(stderr, "Memory allocation failed.\n");
-        goto cleanup;
+    samples = (uint16_t *)malloc(N * sizeof(uint16_t));
+    decoded = (uint16_t *)malloc(N * sizeof(uint16_t));
+    repacked = (uint8_t *)malloc(RAW_BYTES);
+    r12_cap = N * 2U;
+    r12 = (uint8_t *)malloc(r12_cap);
+    r12a_cap = RAW_BYTES + (((size_t)W + 15U) / 16U) *
+        (((size_t)H + 15U) / 16U) + 16U;
+    r12a = (uint8_t *)malloc(r12a_cap);
+    z_cap = compressBound((uLong)raw_n);
+    zbuf = (uint8_t *)malloc((size_t)z_cap);
+    if (samples == NULL || decoded == NULL || repacked == NULL ||
+        r12 == NULL || r12a == NULL || zbuf == NULL) {
+        fprintf(stderr, "Allocation failure.\n"); goto done;
     }
 
-    if (!download_raw(raw, RAW_BYTE_COUNT, &downloaded, &http_status)) {
-        fprintf(stderr,
-            "RAW download failed: HTTP %ld, received %zu bytes.\n",
-            http_status, downloaded);
-        goto cleanup;
+    if (tors_r12a_unpack_12be(raw, raw_n, samples, N, N) != TORS_R12A_OK)
+        { fprintf(stderr, "12-bit unpack failed.\n"); goto done; }
+    for (i = 0U; i < N; ++i) {
+        if (samples[i] < minv) minv = samples[i];
+        if (samples[i] > maxv) maxv = samples[i];
+        sum += samples[i];
     }
-    if (downloaded != RAW_BYTE_COUNT) {
-        fprintf(stderr, "Unexpected RAW size: %zu (expected %zu).\n",
-            downloaded, (size_t)RAW_BYTE_COUNT);
-        goto cleanup;
-    }
-    if (!write_file(original_path, raw, downloaded)) {
-        fprintf(stderr, "Unable to write downloaded RAW sample.\n");
-        goto cleanup;
+    if (tors_r12a_pack_12be(samples, N, repacked, RAW_BYTES, &repacked_n)
+        != TORS_R12A_OK || repacked_n != raw_n ||
+        memcmp(raw, repacked, raw_n) != 0) {
+        fprintf(stderr, "Initial RAW byte round-trip failed.\n"); goto done;
     }
 
-    if (!unpack_12bit_be(raw, downloaded, samples, RAW_SAMPLE_COUNT)) {
-        fprintf(stderr, "12-bit big-endian unpack failed.\n");
-        goto cleanup;
+    if (tors_r12_encode(samples, W, H, r12, r12_cap, &r12_n) != TORS_R12_OK)
+        { fprintf(stderr, "R12 encode failed.\n"); goto done; }
+
+    t0 = clock();
+    if (tors_r12a_encode(samples, W, H, r12a, r12a_cap, &r12a_n)
+        != TORS_R12A_OK) { fprintf(stderr, "R12A encode failed.\n"); goto done; }
+    t1 = clock(); enc_s = (double)(t1 - t0) / CLOCKS_PER_SEC;
+
+    t0 = clock();
+    if (tors_r12a_decode(r12a, r12a_n, W, H, decoded, N) != TORS_R12A_OK)
+        { fprintf(stderr, "R12A decode failed.\n"); goto done; }
+    t1 = clock(); dec_s = (double)(t1 - t0) / CLOCKS_PER_SEC;
+    if (memcmp(samples, decoded, N * sizeof(uint16_t)) != 0 ||
+        tors_r12a_pack_12be(decoded, N, repacked, RAW_BYTES, &repacked_n)
+            != TORS_R12A_OK ||
+        repacked_n != raw_n || memcmp(raw, repacked, raw_n) != 0) {
+        fprintf(stderr, "R12A exact reconstruction failed.\n"); goto done;
     }
 
-    start = clock();
-    if (tors_r12_encode(samples, RAW_WIDTH, RAW_HEIGHT, r12_encoded,
-        r12_capacity, &r12_size) != TORS_R12_OK) {
-        fprintf(stderr, "TORS-R12 encoding failed.\n");
-        goto cleanup;
-    }
-    finish = clock();
-    r12_encode_seconds = elapsed_seconds(start, finish);
+    z_n = z_cap;
+    t0 = clock();
+    if (compress2(zbuf, &z_n, raw, (uLong)raw_n, Z_BEST_COMPRESSION) != Z_OK)
+        { fprintf(stderr, "zlib compression failed.\n"); goto done; }
+    t1 = clock(); z_s = (double)(t1 - t0) / CLOCKS_PER_SEC;
 
-    start = clock();
-    if (tors_r12_decode(r12_encoded, r12_size, RAW_WIDTH, RAW_HEIGHT,
-        restored, RAW_SAMPLE_COUNT) != TORS_R12_OK ||
-        memcmp(samples, restored,
-            RAW_SAMPLE_COUNT * sizeof(uint16_t)) != 0) {
-        fprintf(stderr, "TORS-R12 exact sample reconstruction failed.\n");
-        goto cleanup;
-    }
-    finish = clock();
-    r12_decode_seconds = elapsed_seconds(start, finish);
+    if (!path_join(path, sizeof(path), argv[3], "candidate.r12a") ||
+        !write_all(path, r12a, r12a_n)) goto done;
+    if (!path_join(path, sizeof(path), argv[3], "candidate.zlib") ||
+        !write_all(path, zbuf, (size_t)z_n)) goto done;
+    if (!path_join(path, sizeof(path), argv[3], "raw-repacked-check.bin") ||
+        !write_all(path, repacked, repacked_n)) goto done;
+    if (!path_join(path, sizeof(path), argv[3], "report.txt")) goto done;
+    report = fopen(path, "w");
+    if (report == NULL) goto done;
 
-    start = clock();
-    if (tors_r12a_encode(samples, RAW_WIDTH, RAW_HEIGHT, r12a_encoded,
-        r12a_capacity, &r12a_size) != TORS_R12A_OK) {
-        fprintf(stderr, "TORS-R12A encoding failed.\n");
-        goto cleanup;
-    }
-    finish = clock();
-    r12a_encode_seconds = elapsed_seconds(start, finish);
+    base_total = raw_n + json_n;
+    r12a_total = r12a_n + json_n;
+    z_total = (size_t)z_n + json_n;
+    selected = r12a_n < raw_n ? "TORS-R12A" : "original_RAW_fallback";
+    selected_total = (r12a_n < raw_n ? r12a_n : raw_n) + json_n;
 
-    start = clock();
-    if (tors_r12a_decode(r12a_encoded, r12a_size, RAW_WIDTH, RAW_HEIGHT,
-        restored, RAW_SAMPLE_COUNT) != TORS_R12A_OK ||
-        memcmp(samples, restored,
-            RAW_SAMPLE_COUNT * sizeof(uint16_t)) != 0) {
-        fprintf(stderr, "TORS-R12A exact sample reconstruction failed.\n");
-        goto cleanup;
-    }
-    finish = clock();
-    r12a_decode_seconds = elapsed_seconds(start, finish);
-
-    if (!pack_12bit_be(restored, RAW_SAMPLE_COUNT, repacked,
-        RAW_BYTE_COUNT)) {
-        fprintf(stderr, "12-bit big-endian repack failed.\n");
-        goto cleanup;
-    }
-    if (memcmp(raw, repacked, RAW_BYTE_COUNT) != 0) {
-        fprintf(stderr,
-            "Packed RAW byte-for-byte reconstruction does not match.\n");
-        goto cleanup;
-    }
-    if (!write_file(reconstructed_path, repacked, RAW_BYTE_COUNT)) {
-        fprintf(stderr, "Unable to write reconstructed RAW sample.\n");
-        goto cleanup;
-    }
-
-    selected_r12a_size = r12a_size < RAW_BYTE_COUNT ?
-        r12a_size : RAW_BYTE_COUNT;
-    selected_r12_size = r12_size + 16U;
-    if (selected_r12_size > RAW_BYTE_COUNT) {
-        selected_r12_size = RAW_BYTE_COUNT;
-    }
-    r12a_saving = (int64_t)RAW_BYTE_COUNT - (int64_t)r12a_size;
-    r12_saving = (int64_t)RAW_BYTE_COUNT - (int64_t)(r12_size + 16U);
-
-    report = fopen(report_path, "w");
-    if (report == NULL) {
-        fprintf(stderr, "Unable to create report.\n");
-        goto cleanup;
-    }
-    (void)fprintf(report, "TORS real RAW experiment - R12 and R12A\n");
-    (void)fprintf(report, "source_url=%s\n", RAW_URL);
-    (void)fprintf(report, "source_git_blob_sha1_expected=%s\n",
-        EXPECTED_GIT_BLOB_SHA1);
-    (void)fprintf(report, "metadata_source_url=https://raw.githubusercontent.com/imageio/test_images/main/IMG_0001__frame.json\n");
-    (void)fprintf(report, "metadata_representation=rawPacked\n");
-    (void)fprintf(report, "metadata_width=%u\n", RAW_WIDTH);
-    (void)fprintf(report, "metadata_height=%u\n", RAW_HEIGHT);
-    (void)fprintf(report, "metadata_bits_per_pixel=12\n");
-    (void)fprintf(report, "metadata_endianness=big\n");
-    (void)fprintf(report, "metadata_mosaic_tile=r,gr:gb,b\n");
-    (void)fprintf(report, "metadata_upper_left_pixel=b\n");
-    (void)fprintf(report, "packing=MSB_first_two_12_bit_samples_per_3_bytes\n");
-    (void)fprintf(report, "http_status=%ld\n", http_status);
-    (void)fprintf(report, "downloaded_body_bytes=%zu\n", downloaded);
-    (void)fprintf(report, "original_packed_bytes=%zu\n", (size_t)RAW_BYTE_COUNT);
-    (void)fprintf(report, "unpacked_sample_count=%zu\n",
-        (size_t)RAW_SAMPLE_COUNT);
-    (void)fprintf(report, "unpack_status=PASS\n");
-    (void)fprintf(report, "packed_byte_reconstruction=PASS\n");
-    (void)fprintf(report, "r12_varint_stream_bytes=%zu\n", r12_size);
-    (void)fprintf(report, "r12_estimated_total_with_16_byte_header=%zu\n",
-        r12_size + 16U);
-    (void)fprintf(report, "r12_selected_with_original_fallback=%zu\n",
-        selected_r12_size);
-    (void)fprintf(report, "r12_estimated_saving_bytes=%lld\n",
-        (long long)r12_saving);
-    (void)fprintf(report, "r12_sample_round_trip=PASS\n");
-    (void)fprintf(report, "r12_encode_cpu_seconds=%.6f\n",
-        r12_encode_seconds);
-    (void)fprintf(report, "r12_decode_cpu_seconds=%.6f\n",
-        r12_decode_seconds);
-    (void)fprintf(report, "r12a_candidate_total_bytes=%zu\n", r12a_size);
-    (void)fprintf(report, "r12a_saving_bytes=%lld\n",
-        (long long)r12a_saving);
-    (void)fprintf(report, "r12a_saving_percent=%.6f\n",
-        100.0 * (double)r12a_saving / (double)RAW_BYTE_COUNT);
-    (void)fprintf(report, "r12a_selected_with_original_fallback=%zu\n",
-        selected_r12a_size);
-    (void)fprintf(report, "r12a_compression_success=%s\n",
-        r12a_size < RAW_BYTE_COUNT ? "YES" : "NO");
-    (void)fprintf(report, "r12a_sample_round_trip=PASS\n");
-    (void)fprintf(report, "r12a_encode_cpu_seconds=%.6f\n",
-        r12a_encode_seconds);
-    (void)fprintf(report, "r12a_decode_cpu_seconds=%.6f\n",
-        r12a_decode_seconds);
-    (void)fprintf(report, "container_metadata_policy=companion_JSON_is_not_modified_or_embedded_in_this_payload_trial\n");
-    (void)fprintf(report, "network_savings=NOT_MEASURED_original_downloaded_before_local_encoding\n");
-    if (fclose(report) != 0) {
-        report = NULL;
-        fprintf(stderr, "Unable to close report cleanly.\n");
-        goto cleanup;
-    }
+    fprintf(report, "TORS real RAW experiment — R12A\n");
+    fprintf(report, "source_repository=imageio/test_images\n");
+    fprintf(report, "source_raw=IMG_0001__frame.raw\nsource_metadata=IMG_0001__frame.json\n");
+    fprintf(report, "source_raw_git_blob_sha=%s\nsource_metadata_git_blob_sha=%s\n",
+        RAW_BLOB, JSON_BLOB);
+    fprintf(report, "dimensions=%ux%u\nsample_count=%zu\n", W, H, N);
+    fprintf(report, "representation=rawPacked\nbits_per_sample=12\nbyte_order=big_endian\n");
+    fprintf(report, "mosaic=r,gr:gb,b\nupper_left_pixel=b\n");
+    fprintf(report, "raw_payload_bytes=%zu\nmetadata_sidecar_bytes=%zu\n", raw_n, json_n);
+    fprintf(report, "sample_min=%u\nsample_max=%u\nsample_mean=%.6f\n",
+        (unsigned int)minv, (unsigned int)maxv, (double)sum / (double)N);
+    fprintf(report, "raw_unpack_repack_byte_exact=PASS\n");
+    fprintf(report, "previous_r12_varint_bytes=%zu\n", r12_n);
+    fprintf(report, "r12a_candidate_bytes=%zu\n", r12a_n);
+    fprintf(report, "r12a_encode_cpu_seconds=%.6f\nr12a_decode_cpu_seconds=%.6f\n",
+        enc_s, dec_s);
+    fprintf(report, "r12a_sample_round_trip_exact=PASS\nr12a_packed_raw_round_trip_exact=PASS\n");
+    fprintf(report, "zlib_best_compression_candidate_bytes=%lu\nzlib_encode_cpu_seconds=%.6f\n",
+        (unsigned long)z_n, z_s);
+    fprintf(report, "baseline_payload_plus_metadata_bytes=%zu\n", base_total);
+    fprintf(report, "r12a_payload_plus_metadata_bytes=%zu\n", r12a_total);
+    fprintf(report, "zlib_payload_plus_metadata_bytes=%zu\n", z_total);
+    fprintf(report, "r12a_selected_method=%s\nselected_payload_plus_metadata_bytes=%zu\n",
+        selected, selected_total);
+    fprintf(report, "selected_total_saving_bytes=%zu\nselected_total_saving_percent=%.6f\n",
+        base_total - selected_total,
+        100.0 * (double)(base_total - selected_total) / (double)base_total);
+    fprintf(report, "metadata_policy=unchanged_JSON_sidecar_included_in_totals\n");
+    fprintf(report, "experiment_scope=offline_actual_RAW_payload_codec_test\n");
+    fprintf(report, "network_savings_claim=NO_original_download_precedes_encoding\n");
+    if (fclose(report) != 0) { report = NULL; goto done; }
     report = NULL;
+    status = EXIT_SUCCESS;
 
-    puts("TORS real RAW trial completed.");
-    printf("original=%zu bytes, R12=%zu bytes (+16-byte header), "
-        "R12A=%zu bytes, selected R12A=%zu bytes\n",
-        (size_t)RAW_BYTE_COUNT, r12_size + 16U, r12a_size,
-        selected_r12a_size);
-    puts("R12 exact samples: PASS; R12A exact samples: PASS; "
-        "packed RAW byte equality: PASS");
-    exit_code = EXIT_SUCCESS;
-
-cleanup:
-    if (report != NULL) {
-        (void)fclose(report);
-    }
-    free(raw);
-    free(repacked);
-    free(samples);
-    free(restored);
-    free(r12_encoded);
-    free(r12a_encoded);
-    return exit_code;
+done:
+    if (report != NULL) fclose(report);
+    free(raw); free(json); free(repacked); free(r12); free(r12a); free(zbuf);
+    free(samples); free(decoded);
+    return status;
 }

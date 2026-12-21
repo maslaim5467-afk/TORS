@@ -51,6 +51,16 @@ tors_r12a_status tors_r12a_decode(
     size_t sample_capacity
 );
 
+/* Big-endian packed 12-bit pairs: three bytes encode two samples. */
+tors_r12a_status tors_r12a_unpack_12be(
+    const uint8_t *packed, size_t packed_size,
+    uint16_t *samples, size_t sample_capacity, size_t sample_count
+);
+tors_r12a_status tors_r12a_pack_12be(
+    const uint16_t *samples, size_t sample_count,
+    uint8_t *packed, size_t packed_capacity, size_t *packed_size
+);
+
 #ifdef __cplusplus
 }
 #endif

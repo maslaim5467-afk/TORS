@@ -131,6 +131,7 @@ static void test_rejects_bad_inputs_and_streams(void) {
 
 int main(void) {
     test_smooth_round_trip_and_reduction();
+    test_big_endian_packed_12bit();
     test_noise_uses_raw_fallback();
     test_small_and_partial_tiles();
     test_rejects_bad_inputs_and_streams();
