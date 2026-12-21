@@ -7,6 +7,7 @@
 #define TORS_PNG_FUZZ_MAX_PIXELS 262144U
 #define TORS_PNG_FUZZ_MAX_SCANLINE_BYTES (8U * 1024U * 1024U)
 #define TORS_PNG_FUZZ_MAX_RGBA_BYTES (1024U * 1024U)
+#define TORS_PNG_FUZZ_MAX_RGBA16_BYTES (2U * 1024U * 1024U)
 
 /*
  * libFuzzer entry point. Inputs are capped before inspection, and dimensions
@@ -49,6 +50,18 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
         output = (uint8_t *)malloc(required == 0U ? 1U : required);
         if (output != NULL) {
             (void)tors_png_decode_rgba8(data, size, output, required,
+                &required, NULL);
+            free(output);
+        }
+    }
+    required = 0U;
+    status = tors_png_decode_rgba16(data, size, NULL, 0U,
+        &required, NULL);
+    if (status == TORS_PNG_DECODE_OUTPUT_TOO_SMALL &&
+        required <= TORS_PNG_FUZZ_MAX_RGBA16_BYTES) {
+        output = (uint8_t *)malloc(required == 0U ? 1U : required);
+        if (output != NULL) {
+            (void)tors_png_decode_rgba16(data, size, output, required,
                 &required, NULL);
             free(output);
         }
