@@ -671,11 +671,11 @@ dimensions, and exact end-of-stream.
 
 ### Implementation
 
-- API: \`include/tors/tors_r12a.h\`
-- C17 implementation: \`src/tors_r12a.c\`
-- Tests: \`tests/test_r12a.c\`
-- Synthetic benchmark: \`tools/tors_r12a_trial.c\`
-- Executable: \`tors-r12a-trial\`
+- API: `include/tors/tors_r12a.h`
+- C17 implementation: `src/tors_r12a.c`
+- Tests: `tests/test_r12a.c`
+- Synthetic benchmark: `tools/tors_r12a_trial.c`
+- Executable: `tors-r12a-trial`
 
 TORS-R12 remains unchanged for backward comparison. R12A is a separate format
 and must not be confused with the previous R12 varint stream.
@@ -711,7 +711,7 @@ crossing the relevant network boundary.
 GitHub Actions run [50790774324](https://github.com/maslaim5467-afk/TORS/actions/runs/50790774324)
 completed successfully on Ubuntu 26.04 with GCC 15.2.0 using the CMake
 Release configuration. All five CTest suites passed, including
-\`tors-r12a-tests\`. The benchmark used 256 × 256 = 65,536 generated samples.
+`tors-r12a-tests`. The benchmark used 256 × 256 = 65,536 generated samples.
 
 | Deterministic input | Packed 12-bit baseline | Previous R12 varint | R12A candidate | R12A + original fallback |
 |---|---:|---:|---:|---:|
@@ -740,11 +740,11 @@ have been independently verified.
 
 ### Source and metadata
 
-The source is \`IMG_0001__frame.raw\` from the public
-[\`imageio/test_images\` repository](https://github.com/imageio/test_images).
-Its companion JSON declares 3280 × 3280 pixels, \`rawPacked\` representation,
+The source is `IMG_0001__frame.raw` from the public
+[`imageio/test_images` repository](https://github.com/imageio/test_images).
+Its companion JSON declares 3280 × 3280 pixels, `rawPacked` representation,
 12 bits per pixel, big-endian pixel packing, a 2 × 2 mosaic
-\`r,gr:gb,b\`, and upper-left pixel \`b\`.
+`r,gr:gb,b`, and upper-left pixel `b`.
 
 The workflow pins both Git blob identifiers and verifies the downloaded files
 against them before decoding. The expected RAW payload is 16,137,600 bytes.
@@ -752,11 +752,11 @@ against them before decoding. The expected RAW payload is 16,137,600 bytes.
 ### Packing interpretation
 
 The first implementation uses this 12-bit big-endian pair layout:
-\`b0 = sample0 >> 4\`,
-\`b1 = ((sample0 & 0x0f) << 4) | (sample1 >> 8)\`,
-\`b2 = sample1 & 0xff\`.
+`b0 = sample0 >> 4`,
+`b1 = ((sample0 & 0x0f) << 4) | (sample1 >> 8)`,
+`b2 = sample1 & 0xff`.
 
-The C17 helpers \`tors_r12a_unpack_12be\` and \`tors_r12a_pack_12be\` handle
+The C17 helpers `tors_r12a_unpack_12be` and `tors_r12a_pack_12be` handle
 this representation. Byte-for-byte repacking is required before accepting a
 compression measurement. This proves reversibility of the byte mapping, but
 does not by itself prove every sensor sample's semantic interpretation.
@@ -843,7 +843,7 @@ metadata sidecar was unchanged and counted equally for all methods.
 All zlib and Zstandard outputs decompressed exactly to the original packed RAW
 bytes. TORS-R12A reconstructed the original 12-bit samples and repacked to the
 same byte stream; the original and reconstructed SHA-256 values matched:
-\`98adcc2ba507c3e2ed2861a43e853e121d45ff708d20bbc9e8b3a5064577340b\`.
+`98adcc2ba507c3e2ed2861a43e853e121d45ff708d20bbc9e8b3a5064577340b`.
 
 CPU times on the hosted CI runner were approximately 1.375 s encode / 0.176 s
 decode for R12A, 0.507 s encode / 0.090 s decode for zlib level 9, and 4.986 s
@@ -886,7 +886,7 @@ single-run observations, not stable performance guarantees.
 
 The best 32 × 32 choice is specific to this one RAW sample and these four
 tested sizes. It is not yet a universal default. The older 16 × 16
-\`tors_r12a_encode()\` API remains unchanged for compatibility; the extended
+`tors_r12a_encode()` API remains unchanged for compatibility; the extended
 API allows callers to choose among the tested block sizes. The offline test
 still downloads the original before encoding and therefore does not measure
 network savings.
@@ -1309,12 +1309,12 @@ compressed-versus-raw fallback; it is not yet a PNG-specific pixel codec.
 
 ### Protocol and implementation
 
-- Specification: \`docs/formats/TORS_PNG_CONTAINER_V1.md\`
-- C17 API: \`formats/png/include/tors/formats/png/png_container.h\`
-- Implementation: \`formats/png/src/png_container.c\`
-- File tool: \`formats/png/tools/png_container_file.c\`
-- Tests: \`formats/png/tests/test_png_container.c\`
-- Workflow: \`.github/workflows/png-container-v01.yml\`
+- Specification: `docs/formats/TORS_PNG_CONTAINER_V1.md`
+- C17 API: `formats/png/include/tors/formats/png/png_container.h`
+- Implementation: `formats/png/src/png_container.c`
+- File tool: `formats/png/tools/png_container_file.c`
+- Tests: `formats/png/tests/test_png_container.c`
+- Workflow: `.github/workflows/png-container-v01.yml`
 
 The v1.0 envelope has a fixed 36-byte big-endian header with TPNG magic,
 version, codec ID, flags, original and payload lengths, original PNG CRC-32,
@@ -1329,7 +1329,7 @@ choice, not a wire-format requirement.
 
 ### Observed result — 2026-12-21
 
-Reference: \`archive-cc0.png\`, 5472 × 3080, RGB8, source size 21,897,288 bytes.
+Reference: `archive-cc0.png`, 5472 × 3080, RGB8, source size 21,897,288 bytes.
 
 | Measurement | Result |
 |---|---:|
@@ -1339,7 +1339,7 @@ Reference: \`archive-cc0.png\`, 5472 × 3080, RGB8, source size 21,897,288 bytes
 | Complete TORS-PNG container | **21,882,113 bytes** |
 | Net bytes saved vs original | **15,175 bytes** |
 | Reduction vs original | **0.069301%** |
-| Original SHA-256 | \`d23c44971761955f1db8c17cbb0f633e30779db48954faec8abc902552ba8d24\` |
+| Original SHA-256 | `d23c44971761955f1db8c17cbb0f633e30779db48954faec8abc902552ba8d24` |
 | Restored SHA-256 | Identical |
 | Byte-exact reconstruction | **PASS** |
 
@@ -1349,8 +1349,8 @@ Zstandard-19 (5,434 bytes saved; 0.0248%). The complete v1.0 container was
 3,468 bytes smaller than the earlier gzip-9 wrapper on this sample.
 
 The full report and machine-readable data are committed at
-\`experiments/formats/png/container-v01/report.md\` and
-\`experiments/formats/png/container-v01/results.json\`. The large candidate
+`experiments/formats/png/container-v01/report.md` and
+`experiments/formats/png/container-v01/results.json`. The large candidate
 container and byte-exact restored PNG are retained in the Actions artifact.
 The protocol run
 [50823061755](https://github.com/maslaim5467-afk/TORS/actions/runs/50823061755)

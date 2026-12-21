@@ -97,14 +97,14 @@ trial. Results are sample-specific and do not establish network savings.
 
 ## Observed reference-image trial — 2026-12-21
 
-The pinned \`archive-cc0.png\` reference is 21,897,288 bytes. The v1.0 encoder
+The pinned `archive-cc0.png` reference is 21,897,288 bytes. The v1.0 encoder
 selected GZIP and produced a 21,882,077-byte payload. Adding the 36-byte header
 gave a complete container of 21,882,113 bytes: 15,175 bytes (0.069301%) below
 the original. The decoder reconstructed the original PNG byte-for-byte and
 the SHA-256 values matched:
-\`d23c44971761955f1db8c17cbb0f633e30779db48954faec8abc902552ba8d24\`.
+`d23c44971761955f1db8c17cbb0f633e30779db48954faec8abc902552ba8d24`.
 
 This is one offline sample using a generic GZIP payload wrapper, not proof of
 general PNG compression or network savings. The committed measurements are in
-\`experiments/formats/png/container-v01/report.md\` and
-\`experiments/formats/png/container-v01/results.json\`.
+`experiments/formats/png/container-v01/report.md` and
+`experiments/formats/png/container-v01/results.json`.

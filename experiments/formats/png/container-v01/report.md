@@ -1,10 +1,10 @@
 # TORS-PNG v1.0 reference-image trial
 
 - Date: 2026-12-21
-- Source: \`experiments/formats/png/corpus/archive-cc0.png\`
+- Source: `experiments/formats/png/corpus/archive-cc0.png`
 - Dimensions: 5472 × 3080, RGB8, non-interlaced
 - Original PNG: **21,897,288 bytes**
-- Source SHA-256: \`d23c44971761955f1db8c17cbb0f633e30779db48954faec8abc902552ba8d24\`
+- Source SHA-256: `d23c44971761955f1db8c17cbb0f633e30779db48954faec8abc902552ba8d24`
 - Protocol: TORS-PNG v1.0, fixed 36-byte header
 - Selected payload codec: **GZIP** (zlib DEFLATE level 3, maximum memory level)
 - Compressed payload: **21,882,077 bytes**
@@ -13,9 +13,9 @@
 - Net saving vs original: **15,175 bytes**
 - Size reduction vs original: **0.069301%**
 - Byte-exact reconstruction: **PASS**
-- Restored SHA-256: \`d23c44971761955f1db8c17cbb0f633e30779db48954faec8abc902552ba8d24\`
+- Restored SHA-256: `d23c44971761955f1db8c17cbb0f633e30779db48954faec8abc902552ba8d24`
 - Header CRC-32: verified by decoder
-- Original PNG CRC-32: \`f6b2987e\`, verified by decoder
+- Original PNG CRC-32: `f6b2987e`, verified by decoder
 - Workflow: [50823061755](https://github.com/maslaim5467-afk/TORS/actions/runs/50823061755)
 
 ## Comparison with previous baselines
