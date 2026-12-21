@@ -1,0 +1,22 @@
+{
+  "source": "experiments/formats/png/corpus/archive-cc0.png",
+  "source_bytes": 21897288,
+  "source_sha256": "d23c44971761955f1db8c17cbb0f633e30779db48954faec8abc902552ba8d24",
+  "dimensions": [5472, 3080],
+  "repeats": 1,
+  "results": [
+    {"name":"gzip-9","family":"generic-wrapper","bytes":21885581,"reduction_bytes":11707,"reduction_percent":0.0535,"seconds":0.631187,"exact_roundtrip":true,"sha256":"27dd5d364c83ddb3c9086aa41259735ec2d809b4ea6e406807e451b737d68dc3"},
+    {"name":"zstd-19","family":"generic-wrapper","bytes":21891854,"reduction_bytes":5434,"reduction_percent":0.0248,"seconds":2.949899,"exact_roundtrip":true,"sha256":"b27f2e4ea85dabed18bb3d9bd3d069dac5c91a0b88f602b4cf83114fc7838b62"},
+    {"name":"optipng-o7","family":"png-optimizer","status":"TIMEOUT","time_limit_seconds":120},
+    {"name":"pngcrush-default","family":"png-optimizer","bytes":22528513,"reduction_bytes":-631225,"reduction_percent":-2.8827,"seconds":52.663255,"pixel_exact":true,"non_idat_chunks_exact":false,"sha256":"c90a1e65f610e2f5a53a287f93e948baefa4cfdda5b304bb6797846fe3eb019b"},
+    {"name":"advpng-4","family":"png-optimizer","bytes":21897288,"reduction_bytes":0,"reduction_percent":0.0,"seconds":43.176838,"pixel_exact":true,"non_idat_chunks_exact":true,"byte_identical":true,"sha256":"d23c44971761955f1db8c17cbb0f633e30779db48954faec8abc902552ba8d24"},
+    {"name":"oxipng-o6","family":"png-optimizer","status":"SKIPPED","reason":"oxipng not installed"}
+  ],
+  "notes": [
+    "Generic compression wraps the original PNG and requires receiver-side restoration.",
+    "PNG optimizer candidates are checked for exact decoded RGBA pixels and exact non-IDAT chunk type/payload sequences.",
+    "Timing values are single-run hosted-runner observations.",
+    "One reference image does not establish general PNG performance.",
+    "All measurements are offline; no network savings are claimed."
+  ]
+}
