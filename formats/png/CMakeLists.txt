@@ -30,4 +30,8 @@ if(TORS_BUILD_TESTS)
         RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/bin"
     )
     add_test(NAME tors-format-png-tests COMMAND tors-format-png-tests)
+    add_test(NAME tors-format-png-reference-sample
+        COMMAND tors-format-png-inspect
+            "${PROJECT_SOURCE_DIR}/experiments/formats/png/corpus/archive-cc0.png"
+    )
 endif()
