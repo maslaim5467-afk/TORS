@@ -194,7 +194,7 @@ reconstructed through the existing packed scanline decoder.
 Synthetic tests cover 16-bit grayscale and RGB transparency keys, exact
 16-bit RGB/gray-alpha/RGBA channels, packed 2-bit grayscale, indexed palette
 transparency, 8-bit gray-alpha/RGBA expansion, Adam7 16-bit grayscale, byte
-order, output sizing, and undersized buffers. The bounded libFuzzer harness also exercises RGBA16 with an explicit
+order, output sizing, undersized buffers, and checked size-overflow rejection. The bounded libFuzzer harness also exercises RGBA16 with an explicit
 2 MiB output cap.
 
 A real 16-bit grayscale PNG Suite sample (`basi0g16.png`) is decoded and
