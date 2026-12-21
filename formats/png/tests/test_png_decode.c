@@ -174,6 +174,13 @@ static size_t adam7_fixture(uint8_t *png, uint32_t width,
     ihdr[9] = color_type;
     ihdr[12] = 1U;
     n = chunk(png, n, "IHDR", ihdr, 13U);
+    if (color_type == 3U) {
+        static const uint8_t palette[12] = {
+            0U, 0U, 0U, 85U, 85U, 85U,
+            170U, 170U, 170U, 255U, 255U, 255U
+        };
+        n = chunk(png, n, "PLTE", palette, 12U);
+    }
 
     for (p = 0U; p < 7U; ++p) {
         uint32_t pass_width = width <= xs[p] ? 0U :
@@ -404,6 +411,49 @@ int main(void) {
             }
         }
         png_size = adam7_fixture(png, 9U, 9U, 1U, 0U, 1U, pixels);
+        CHECK(png_size != 0U);
+        memset(output, 0, sizeof(output));
+        status = tors_png_decode_scanlines(png, png_size, output,
+            sizeof(output), &required, NULL);
+        CHECK(status == TORS_PNG_DECODE_OK);
+        CHECK(required == sizeof(pixels));
+        CHECK(memcmp(output, pixels, sizeof(pixels)) == 0);
+    }
+
+    /* Adam7 16-bit grayscale preserves big-endian sample bytes. */
+    {
+        uint8_t pixels[5U * 7U * 2U];
+        size_t i;
+        for (i = 0U; i < sizeof(pixels); i += 2U) {
+            uint16_t sample = (uint16_t)(i * 193U + 0x1234U);
+            pixels[i] = (uint8_t)(sample >> 8);
+            pixels[i + 1U] = (uint8_t)sample;
+        }
+        png_size = adam7_fixture(png, 5U, 7U, 16U, 0U, 1U, pixels);
+        CHECK(png_size != 0U);
+        memset(output, 0, sizeof(output));
+        status = tors_png_decode_scanlines(png, png_size, output,
+            sizeof(output), &required, NULL);
+        CHECK(status == TORS_PNG_DECODE_OK);
+        CHECK(required == sizeof(pixels));
+        CHECK(memcmp(output, pixels, sizeof(pixels)) == 0);
+    }
+
+    /* Adam7 four-bit palette indices retain packed raster representation. */
+    {
+        uint8_t pixels[11U * 7U] = {0};
+        size_t x, y;
+        for (y = 0U; y < 11U; ++y) {
+            for (x = 0U; x < 13U; ++x) {
+                uint8_t value = (uint8_t)((x * 3U + y * 5U) % 4U);
+                size_t byte_offset = y * 7U + x / 2U;
+                if ((x % 2U) == 0U)
+                    pixels[byte_offset] = (uint8_t)(value << 4);
+                else
+                    pixels[byte_offset] |= value;
+            }
+        }
+        png_size = adam7_fixture(png, 13U, 11U, 4U, 3U, 1U, pixels);
         CHECK(png_size != 0U);
         memset(output, 0, sizeof(output));
         status = tors_png_decode_scanlines(png, png_size, output,
