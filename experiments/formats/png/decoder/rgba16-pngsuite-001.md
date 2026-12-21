@@ -51,16 +51,14 @@ The final overflow-guard test was added after the successful dedicated PNG run d
 
 ## Dynamic-analysis and fuzz evidence
 
-The RGBA16 path is included in the bounded Clang/libFuzzer harness and in the sanitizer-built CLI executions. In the successful 30-second bounded run, the combined inspector/decoder harness completed 11,230,804 executions, reached 309 coverage counters and 642 features, and retained a corpus of 76 files (15,600 bytes). Peak reported RSS was 557 MiB. No crash, AddressSanitizer finding, UndefinedBehaviorSanitizer finding, or timeout was reported.
+The RGBA16 path is included in the bounded Clang/libFuzzer harness and in the sanitizer-built CLI executions. In the successful 30-second bounded run for the overflow-test revision, the combined inspector/decoder harness completed 7,144,680 executions, reached 306 coverage counters and 632 features, and retained a corpus of 75 files (approximately 17 KiB). Peak reported RSS was 519 MiB. No crash, AddressSanitizer finding, UndefinedBehaviorSanitizer finding, or timeout was reported.
 
 The separate sanitizer build, PNG inspector/decoder C tests, and executions of the ten configured real PNG inputs completed successfully. These are bounded dynamic-analysis results on a GitHub-hosted Linux runner, not a proof of memory safety or universal PNG compatibility.
 
 ## CI records
 
-- PNG research workflow with RGBA16, precision/tRNS tests, Pillow comparison, sanitizer execution, and fuzzing: [run 50816230250](https://github.com/maslaim5467-afk/TORS/actions/runs/50816230250) — completed successfully.
-- Repository-wide C17 workflow for that test expansion: [run 50816230111](https://github.com/maslaim5467-afk/TORS/actions/runs/50816230111) — completed successfully.
-- The later checked output-size overflow test passed in repository-wide C17 workflow [run 50816694825](https://github.com/maslaim5467-afk/TORS/actions/runs/50816694825).
-- The follow-up dedicated PNG workflow for the overflow-test revision was still queued/running at the time this report was written: [run 50816497346](https://github.com/maslaim5467-afk/TORS/actions/runs/50816497346). It is not counted as a successful run here.
+- PNG research workflow with RGBA16, precision/tRNS tests, Pillow comparison, sanitizer execution, and fuzzing: [run 50816497346](https://github.com/maslaim5467-afk/TORS/actions/runs/50816497346) — completed successfully, including the final checked output-size overflow test.
+- Repository-wide C17 workflow for that test expansion: [run 50816694825](https://github.com/maslaim5467-afk/TORS/actions/runs/50816694825) — completed successfully with the overflow-guard test included.
 
 ## Limits
 
