@@ -6,6 +6,11 @@ on:
     branches: [main]
     paths:
       - "tools/tors_jpeg_trial.c"
+      - "tools/tors_jp_jpeg_file_trial.c"
+      - "src/tors_jp_jpeg.c"
+      - "src/tors_jp.c"
+      - "include/tors/tors_jp_jpeg.h"
+      - "include/tors/tors_jp.h"
 
 permissions:
   contents: write
@@ -62,6 +67,11 @@ jobs:
             "https://commons.wikimedia.org/wiki/Special:Redirect/file/Public_domain_photography_04.jpg" \
             experiments/jpeg-lossless
           rm -f experiments/jpeg-lossless/*.ppm
+          ./build/tors-jp-jpeg-file-trial \
+            experiments/jpeg-lossless/original.jpg experiments/jpeg-lossless
+          sha256sum experiments/jpeg-lossless/original.jpg \
+                    experiments/jpeg-lossless/restored.jpg \
+            > experiments/jpeg-lossless/tors-jp-sha256.txt
 
       - name: Run baseline-candidate JPEG sample
         run: |
@@ -70,6 +80,11 @@ jobs:
             "https://commons.wikimedia.org/wiki/Special:Redirect/file/JPEG_example_JPG_RIP_100.jpg" \
             experiments/jpeg-baseline-sample
           rm -f experiments/jpeg-baseline-sample/*.ppm
+          ./build/tors-jp-jpeg-file-trial \
+            experiments/jpeg-baseline-sample/original.jpg experiments/jpeg-baseline-sample
+          sha256sum experiments/jpeg-baseline-sample/original.jpg \
+                    experiments/jpeg-baseline-sample/restored.jpg \
+            > experiments/jpeg-baseline-sample/tors-jp-sha256.txt
 
       - name: Commit reproducible artifacts
         run: |
@@ -80,11 +95,23 @@ jobs:
                   experiments/jpeg-lossless/candidate.progressive.jpg \
                   experiments/jpeg-lossless/candidate.jpegtran.jpg \
                   experiments/jpeg-lossless/jpegtran-report.txt \
+                  experiments/jpeg-lossless/tors-jp-stripped.bin \
+                  experiments/jpeg-lossless/tors-jp-metadata.tlv \
+                  experiments/jpeg-lossless/tors-jp.container \
+                  experiments/jpeg-lossless/restored.jpg \
+                  experiments/jpeg-lossless/tors-jp-report.txt \
+                  experiments/jpeg-lossless/tors-jp-sha256.txt \
                   experiments/jpeg-baseline-sample/original.jpg \
                   experiments/jpeg-baseline-sample/candidate.sequential.jpg \
                   experiments/jpeg-baseline-sample/candidate.progressive.jpg \
                   experiments/jpeg-baseline-sample/candidate.jpegtran.jpg \
-                  experiments/jpeg-baseline-sample/jpegtran-report.txt
+                  experiments/jpeg-baseline-sample/jpegtran-report.txt \
+                  experiments/jpeg-baseline-sample/tors-jp-stripped.bin \
+                  experiments/jpeg-baseline-sample/tors-jp-metadata.tlv \
+                  experiments/jpeg-baseline-sample/tors-jp.container \
+                  experiments/jpeg-baseline-sample/restored.jpg \
+                  experiments/jpeg-baseline-sample/tors-jp-report.txt \
+                  experiments/jpeg-baseline-sample/tors-jp-sha256.txt
           if git diff --cached --quiet; then
             echo "No artifact changes."
           else
