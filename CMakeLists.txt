@@ -35,6 +35,7 @@ endif()
 
 # Format-specific codecs are isolated under formats/<family>/<codec>.
 add_subdirectory(formats/raw12/r12a)
+add_subdirectory(formats/png)
 
 add_executable(tors-lab
     tools/tors_lab.c
