@@ -586,6 +586,50 @@ int main(void) {
         CHECK(status == TORS_PNG_DECODE_INVALID_PNG);
     }
 
+
+    /* Sixteen-bit grayscale is rounded to RGBA8; tRNS compares full samples. */
+    {
+        static const uint8_t pixels[6] = {
+            0x00U, 0x00U, 0x80U, 0x00U, 0xffU, 0xffU
+        };
+        static const uint8_t filters[1] = {0U};
+        static const uint8_t trns[2] = {0x80U, 0x00U};
+        static const uint8_t expected_rgba[12] = {
+            0U, 0U, 0U, 255U, 128U, 128U, 128U, 0U,
+            255U, 255U, 255U, 255U
+        };
+        size_t rgba_required = 0U;
+        png_size = generic_fixture(png, 3U, 1U, 16U, 0U, 1U, 0U,
+            pixels, filters);
+        CHECK(png_size != 0U);
+        png_size = insert_chunk_before_idat(png, png_size, "tRNS",
+            trns, sizeof(trns));
+        CHECK(png_size != 0U);
+        status = tors_png_decode_rgba8(png, png_size, output,
+            sizeof(output), &rgba_required, NULL);
+        CHECK(status == TORS_PNG_DECODE_OK);
+        CHECK(rgba_required == sizeof(expected_rgba));
+        CHECK(memcmp(output, expected_rgba, sizeof(expected_rgba)) == 0);
+    }
+
+    /* RGBA8 output-size query and capacity check report exact required bytes. */
+    {
+        static const uint8_t pixels[4] = {1U, 2U, 3U, 4U};
+        static const uint8_t filters[1] = {0U};
+        size_t rgba_required = 0U;
+        png_size = generic_fixture(png, 1U, 1U, 8U, 6U, 4U, 0U,
+            pixels, filters);
+        CHECK(png_size != 0U);
+        status = tors_png_decode_rgba8(png, png_size, NULL, 0U,
+            &rgba_required, NULL);
+        CHECK(status == TORS_PNG_DECODE_OUTPUT_TOO_SMALL);
+        CHECK(rgba_required == 4U);
+        status = tors_png_decode_rgba8(png, png_size, output, 3U,
+            &rgba_required, NULL);
+        CHECK(status == TORS_PNG_DECODE_OUTPUT_TOO_SMALL);
+        CHECK(rgba_required == 4U);
+    }
+
     puts("PNG scanline decoder tests passed");
     return 0;
 }
