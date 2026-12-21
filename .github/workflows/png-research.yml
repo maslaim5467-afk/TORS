@@ -54,6 +54,21 @@ jobs:
             --output build/pngsuite/basi6a08.png
           test "$(git hash-object build/pngsuite/basi6a08.png)" = "aecb32e0d9e347ccdcab5d7fdad2dde7aef9da8a"
           sha256sum build/pngsuite/basi6a08.png
+          curl --fail --location --silent --show-error \
+            https://raw.githubusercontent.com/gagern/pngjs2/7f456bacda07112e5047965cb4a0dfe1325c2190/test/in/basi0g04.png \
+            --output build/pngsuite/basi0g04.png
+          test "$(git hash-object build/pngsuite/basi0g04.png)" = "3853273f93e5960e0642ca62f6d6ce7433654928"
+          sha256sum build/pngsuite/basi0g04.png
+          curl --fail --location --silent --show-error \
+            https://raw.githubusercontent.com/gagern/pngjs2/7f456bacda07112e5047965cb4a0dfe1325c2190/test/in/basi0g16.png \
+            --output build/pngsuite/basi0g16.png
+          test "$(git hash-object build/pngsuite/basi0g16.png)" = "a9f28165efd4a6eaab890f3f46eaab0812614046"
+          sha256sum build/pngsuite/basi0g16.png
+          curl --fail --location --silent --show-error \
+            https://raw.githubusercontent.com/gagern/pngjs2/7f456bacda07112e5047965cb4a0dfe1325c2190/test/in/basi3p04.png \
+            --output build/pngsuite/basi3p04.png
+          test "$(git hash-object build/pngsuite/basi3p04.png)" = "b4e888e2477d4fbaa3c8ed16a8007d40e58cd52c"
+          sha256sum build/pngsuite/basi3p04.png
 
       - name: Decode real PNG Suite Adam7 sample and compare with Pillow
         run: |
@@ -62,3 +77,13 @@ jobs:
             build/pngsuite/basi6a08.png build/basi6a08.scanlines
           python3 experiments/formats/png/tools/verify_decoder_with_pillow.py \
             build/pngsuite/basi6a08.png build/basi6a08.scanlines
+
+      - name: Compare Adam7 grayscale and palette profiles with Pillow
+        run: |
+          for sample in basi0g04 basi0g16 basi3p04; do
+            ./build/bin/tors-format-png-inspect "build/pngsuite/${sample}.png"
+            ./build/bin/tors-format-png-decode-file \
+              "build/pngsuite/${sample}.png" "build/${sample}.scanlines"
+            python3 experiments/formats/png/tools/verify_decoder_with_pillow.py \
+              "build/pngsuite/${sample}.png" "build/${sample}.scanlines"
+          done
