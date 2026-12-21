@@ -35,6 +35,18 @@ tors_png_decode_status tors_png_decode_rgba8(
     const uint8_t *png, size_t png_size, uint8_t *output,
     size_t output_capacity, size_t *required_output_bytes,
     tors_png_report *report);
+/*
+ * Decode to tightly packed RGBA16 pixels. Each channel is serialized as
+ * two big-endian bytes, in R, G, B, A order, independent of host byte order.
+ * 16-bit source samples are preserved exactly; 8-bit and lower-depth samples
+ * are expanded to the full 0..65535 range. Palette entries and palette alpha
+ * are expanded from 8 to 16 bits. tRNS keys are matched against source samples.
+ * The output size is width * height * 8 bytes.
+ */
+tors_png_decode_status tors_png_decode_rgba16(
+    const uint8_t *png, size_t png_size, uint8_t *output,
+    size_t output_capacity, size_t *required_output_bytes,
+    tors_png_report *report);
 const char *tors_png_decode_status_string(tors_png_decode_status status);
 #ifdef __cplusplus
 }
