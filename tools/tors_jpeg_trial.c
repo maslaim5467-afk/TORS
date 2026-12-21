@@ -1,5 +1,7 @@
 #include <curl/curl.h>
 
+/* The real-file TORS-JP round trip is run by tors-jp-jpeg-file-trial. */
+
 #include <ctype.h>
 #include <errno.h>
 #include <stdio.h>
