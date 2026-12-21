@@ -44,10 +44,64 @@ static void test_capacity_and_magic(void) {
                          out, sizeof out, &jpeg_size) == TORS_JP_CORRUPT_CONTAINER);
 }
 
+static void test_tlv_write_and_iteration(void) {
+    const uint8_t exif[] = {'E', 'X', 'I', 'F', 0x00, 0x01};
+    uint8_t metadata[64];
+    size_t used = 0U, written = 0U, offset = 0U, value_size = 0U;
+    uint16_t type = 0U;
+    const uint8_t *value = NULL;
+
+    CHECK(tors_jp_tlv_write(0x1001U, exif, sizeof exif,
+                            metadata, sizeof metadata, &written) == TORS_JP_OK);
+    used += written;
+    CHECK(tors_jp_tlv_write(0x9000U, NULL, 0U,
+                            metadata + used, sizeof metadata - used, &written) == TORS_JP_OK);
+    used += written;
+    CHECK(tors_jp_tlv_write(0U, NULL, 0U,
+                            metadata + used, sizeof metadata - used, &written) == TORS_JP_INVALID_ARGUMENT);
+
+    CHECK(tors_jp_tlv_next(metadata, used, &offset, &type, &value, &value_size) == TORS_JP_OK);
+    CHECK(type == 0x1001U && value_size == sizeof exif);
+    CHECK(value != NULL && memcmp(value, exif, sizeof exif) == 0);
+    CHECK(offset == TORS_JP_TLV_HEADER_SIZE + sizeof exif);
+
+    CHECK(tors_jp_tlv_next(metadata, used, &offset, &type, &value, &value_size) == TORS_JP_OK);
+    CHECK(type == 0x9000U && value_size == 0U);
+    CHECK(offset == used);
+    CHECK(tors_jp_tlv_next(metadata, used, &offset, &type, &value, &value_size) == TORS_JP_END_OF_METADATA);
+}
+
+static void test_tlv_rejects_malformed_records(void) {
+    const uint8_t short_header[] = {0x01, 0x00, 0x01};
+    const uint8_t short_value[] = {0x01, 0x00, 0x03, 0x00, 0x00, 0x00, 0xaa, 0xbb};
+    const uint8_t zero_type[] = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+    uint8_t output[8];
+    size_t offset = 0U, written = 99U, value_size = 0U;
+    uint16_t type = 0U;
+    const uint8_t *value = NULL;
+
+    CHECK(tors_jp_tlv_next(short_header, sizeof short_header, &offset,
+                           &type, &value, &value_size) == TORS_JP_CORRUPT_CONTAINER);
+    offset = 0U;
+    CHECK(tors_jp_tlv_next(short_value, sizeof short_value, &offset,
+                           &type, &value, &value_size) == TORS_JP_CORRUPT_CONTAINER);
+    offset = 0U;
+    CHECK(tors_jp_tlv_next(zero_type, sizeof zero_type, &offset,
+                           &type, &value, &value_size) == TORS_JP_CORRUPT_CONTAINER);
+    offset = 1U;
+    CHECK(tors_jp_tlv_next(short_header, sizeof short_header, &offset,
+                           &type, &value, &value_size) == TORS_JP_CORRUPT_CONTAINER);
+    CHECK(tors_jp_tlv_write(1U, output, sizeof output,
+                            output, 2U, &written) == TORS_JP_BUFFER_TOO_SMALL);
+    CHECK(written == 0U);
+}
+
 int main(void) {
     test_round_trip();
     test_truncated_and_trailing();
     test_capacity_and_magic();
+    test_tlv_write_and_iteration();
+    test_tlv_rejects_malformed_records();
     if (failures != 0) {
         fprintf(stderr, "%d TORS-JP test(s) failed.\n", failures);
         return EXIT_FAILURE;
