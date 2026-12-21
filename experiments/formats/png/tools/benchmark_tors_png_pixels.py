@@ -58,7 +58,7 @@ def main() -> int:
     raw: bytes | None = None
 
     for index in range(3):
-        output = outdir / f"tors-rgba16-{index}.bin"
+        output = outdir / "tors-rgba16.tmp"
         start = time.perf_counter()
         subprocess.run([decoder, str(source), str(output)], check=True,
                        stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -70,6 +70,7 @@ def main() -> int:
         raw = current
 
     assert raw is not None
+    (outdir / "tors-rgba16.tmp").unlink(missing_ok=True)
     width, height = verify_rgba16_rgb8(source, raw)
     (outdir / "tors-rgba16.bin").write_bytes(raw)
 
