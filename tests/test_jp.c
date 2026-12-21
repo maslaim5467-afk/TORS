@@ -44,6 +44,48 @@ static void test_capacity_and_magic(void) {
                          out, sizeof out, &jpeg_size) == TORS_JP_CORRUPT_CONTAINER);
 }
 
+static void test_v1_backward_compatibility(void) {
+    const uint8_t jpeg[] = {0xff, 0xd8, 0xff, 0xd9};
+    uint8_t legacy[TORS_JP_V1_HEADER_SIZE + sizeof jpeg] = {
+        'T','O','R','S','J','P','0','1',
+        1,0, 0,0,
+        0,0,0,0,0,0,0,0,
+        4,0,0,0,0,0,0,0
+    };
+    uint8_t jpeg_out[sizeof jpeg];
+    size_t metadata_size = 99U, jpeg_size = 0U;
+    memcpy(legacy + TORS_JP_V1_HEADER_SIZE, jpeg, sizeof jpeg);
+    CHECK(tors_jp_unpack(legacy, sizeof legacy, NULL, 0U, &metadata_size,
+                         jpeg_out, sizeof jpeg_out, &jpeg_size) == TORS_JP_OK);
+    CHECK(metadata_size == 0U);
+    CHECK(jpeg_size == sizeof jpeg);
+    CHECK(memcmp(jpeg, jpeg_out, sizeof jpeg) == 0);
+}
+
+static void test_v2_checksum_detects_corruption(void) {
+    const uint8_t metadata[] = {0x10, 0x20, 0x30};
+    const uint8_t jpeg[] = {0xff, 0xd8, 0x12, 0x34, 0xff, 0xd9};
+    uint8_t packed[96], metadata_out[8], jpeg_out[16];
+    size_t packed_size = 0U, metadata_size = 0U, jpeg_size = 0U;
+    CHECK(tors_jp_pack(metadata, sizeof metadata, jpeg, sizeof jpeg,
+                       packed, sizeof packed, &packed_size) == TORS_JP_OK);
+    CHECK(packed[8] == 2U && packed[9] == 0U);
+    CHECK(tors_jp_unpack(packed, packed_size, metadata_out, sizeof metadata_out,
+                         &metadata_size, jpeg_out, sizeof jpeg_out, &jpeg_size) == TORS_JP_OK);
+    CHECK(metadata_size == sizeof metadata && memcmp(metadata, metadata_out, sizeof metadata) == 0);
+    CHECK(jpeg_size == sizeof jpeg && memcmp(jpeg, jpeg_out, sizeof jpeg) == 0);
+
+    packed[TORS_JP_HEADER_SIZE] ^= 0x01U;
+    CHECK(tors_jp_unpack(packed, packed_size, metadata_out, sizeof metadata_out,
+                         &metadata_size, jpeg_out, sizeof jpeg_out, &jpeg_size) == TORS_JP_CORRUPT_CONTAINER);
+
+    CHECK(tors_jp_pack(metadata, sizeof metadata, jpeg, sizeof jpeg,
+                       packed, sizeof packed, &packed_size) == TORS_JP_OK);
+    packed[packed_size - 1U] ^= 0x80U;
+    CHECK(tors_jp_unpack(packed, packed_size, metadata_out, sizeof metadata_out,
+                         &metadata_size, jpeg_out, sizeof jpeg_out, &jpeg_size) == TORS_JP_CORRUPT_CONTAINER);
+}
+
 static void test_tlv_write_and_iteration(void) {
     const uint8_t exif[] = {'E', 'X', 'I', 'F', 0x00, 0x01};
     uint8_t metadata[64];
@@ -100,6 +142,8 @@ int main(void) {
     test_round_trip();
     test_truncated_and_trailing();
     test_capacity_and_magic();
+    test_v1_backward_compatibility();
+    test_v2_checksum_detects_corruption();
     test_tlv_write_and_iteration();
     test_tlv_rejects_malformed_records();
     if (failures != 0) {
