@@ -182,6 +182,12 @@ static void test_tile_size_sweep_round_trip(void) {
     CHECK(tors_r12a_encode(original, WIDTH, HEIGHT, encoded,
         sizeof(encoded), &encoded_size) == TORS_R12A_OK);
     CHECK(encoded[5] == 4U);
+    encoded[5] = 2U;
+    CHECK(tors_r12a_decode(encoded, encoded_size, WIDTH, HEIGHT,
+        restored, COUNT) == TORS_R12A_CORRUPT_STREAM);
+    encoded[5] = 7U;
+    CHECK(tors_r12a_decode(encoded, encoded_size, WIDTH, HEIGHT,
+        restored, COUNT) == TORS_R12A_CORRUPT_STREAM);
 }
 
 int main(void) {

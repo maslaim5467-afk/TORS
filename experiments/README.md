@@ -848,3 +848,38 @@ camera RAW formats. The next algorithmic experiment should tune R12A's block
 size and predictor-selection strategy over more real RAW samples, while
 preserving strict whole-file fallback and exact reconstruction.
 
+
+
+### Observed real-RAW block-size sweep — 2026-12-21
+
+GitHub Actions run [50793905181](https://github.com/maslaim5467-afk/TORS/actions/runs/50793905181)
+completed successfully. The C17 trial encoded the same pinned 3280 × 3280 RAW
+sample with four block sizes. Each candidate was decoded, compared sample by
+sample, repacked to the original 12-bit big-endian layout, and compared
+byte-for-byte with the source. All four passed.
+
+| Block size | R12A bytes | Encode CPU seconds | Decode CPU seconds |
+|---:|---:|---:|---:|
+| 8 × 8 | 11,701,066 | 1.280079 | 0.161262 |
+| 16 × 16 | 11,554,014 | 1.183221 | 0.157806 |
+| 32 × 32 | **11,532,255** | 1.145887 | 0.149387 |
+| 64 × 64 | 11,558,919 | 1.146166 | 0.149907 |
+
+The smallest tested representation was 32 × 32. It is 21,759 bytes smaller
+than the prior 16 × 16 configuration, a relative candidate-size reduction of
+about 0.188%. Against the original packed RAW plus unchanged JSON sidecar,
+the best candidate is 11,535,068 bytes versus 16,140,413 bytes, saving
+4,605,345 bytes or **28.533%**.
+
+For context, the same run produced 14,739,425 bytes with zlib level 9 and
+13,836,663 bytes with Zstandard level 19. All candidates passed exact
+round-trip validation. On this single runner, the 32 × 32 R12A candidate took
+about 1.146 seconds to encode and 0.149 seconds to decode; timings are
+single-run observations, not stable performance guarantees.
+
+The best 32 × 32 choice is specific to this one RAW sample and these four
+tested sizes. It is not yet a universal default. The older 16 × 16
+\`tors_r12a_encode()\` API remains unchanged for compatibility; the extended
+API allows callers to choose among the tested block sizes. The offline test
+still downloads the original before encoding and therefore does not measure
+network savings.
