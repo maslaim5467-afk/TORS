@@ -1,2 +1,2 @@
-98adcc2ba507c3e2ed2861a43e853e121d45ff708d20bbc9e8b3a5064577340b  experiments/raw-r12a/IMG_0001__frame.raw
-98adcc2ba507c3e2ed2861a43e853e121d45ff708d20bbc9e8b3a5064577340b  experiments/raw-r12a/raw-repacked-check.bin
+98adcc2ba507c3e2ed2861a43e853e121d45ff708d20bbc9e8b3a5064577340b  experiments/formats/raw12/r12a/IMG_0001__frame.raw
+98adcc2ba507c3e2ed2861a43e853e121d45ff708d20bbc9e8b3a5064577340b  experiments/formats/raw12/r12a/raw-repacked-check.bin
