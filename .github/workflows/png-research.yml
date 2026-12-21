@@ -26,7 +26,7 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake gcc curl libcurl4-openssl-dev zlib1g-dev libzstd-dev python3-pil
+          sudo apt-get install -y cmake gcc clang curl libcurl4-openssl-dev zlib1g-dev libzstd-dev python3-pil
 
       - name: Configure C17 build
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
@@ -49,6 +49,15 @@ jobs:
             tors-format-png-inspect tors-format-png-tests \
             tors-format-png-decoder-tests tors-format-png-decode-file \
             tors-format-png-decode-rgba8-file
+
+      - name: Build bounded libFuzzer target
+        run: |
+          clang -std=c17 -O1 -g -Wall -Wextra -Wpedantic -Werror \
+            -fsanitize=fuzzer,address,undefined -fno-omit-frame-pointer \
+            -I formats/png/include \
+            formats/png/src/png_inspect.c \
+            formats/png/src/png_decode.c \
+            formats/png/tests/fuzz_png.c -lz -o build/png-fuzz
 
       - name: Run PNG tests under AddressSanitizer and UndefinedBehaviorSanitizer
         env:
@@ -166,6 +175,17 @@ jobs:
             --output build/pngsuite/tp1n3p08.png
           test "$(git hash-object build/pngsuite/tp1n3p08.png)" = "a6c9f35a86271c056e955f637a8769381eb03827"
           sha256sum build/pngsuite/tp1n3p08.png
+
+      - name: Fuzz PNG parser and decoders with pinned corpus seeds
+        env:
+          ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+        run: |
+          mkdir -p build/png-fuzz-corpus
+          cp build/pngsuite/*.png build/png-fuzz-corpus/
+          ./build/png-fuzz -max_total_time=30 -timeout=2 \
+            -rss_limit_mb=1024 -max_len=1048576 \
+            build/png-fuzz-corpus
 
       - name: Compare RGBA8 output with Pillow on real transparency and alpha samples
         run: |
