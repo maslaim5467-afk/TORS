@@ -118,6 +118,7 @@ int main(void) {
     {
         static const uint8_t valid_key[6] = {0U, 1U, 0U, 2U, 0U, 3U};
         static const uint8_t short_key[5] = {0U, 1U, 0U, 2U, 0U};
+        static const uint8_t palette[3] = {1U, 2U, 3U};
         size = make_png(png);
         size = insert_before_idat(png, size, "tRNS",
             valid_key, sizeof(valid_key));
@@ -142,6 +143,19 @@ int main(void) {
         if (size == 0U ||
             tors_png_inspect(png, size, &report) != TORS_PNG_BAD_CHUNK_ORDER) {
             fprintf(stderr, "duplicate tRNS test failed\n");
+            return 1;
+        }
+    }
+
+    /* If truecolor PLTE is present, it must precede tRNS. */
+    {
+        static const uint8_t key[6] = {0U, 0U, 0U, 0U, 0U, 0U};
+        size = make_png(png);
+        size = insert_before_idat(png, size, "tRNS", key, sizeof(key));
+        size = insert_before_idat(png, size, "PLTE", palette, sizeof(palette));
+        if (size == 0U ||
+            tors_png_inspect(png, size, &report) != TORS_PNG_BAD_CHUNK_ORDER) {
+            fprintf(stderr, "PLTE before tRNS ordering test failed\\n");
             return 1;
         }
     }
