@@ -120,8 +120,8 @@ def main():
     (OUT / "results.json").write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
     lines = [
         "# PNG standard-compressor baseline", "",
-        f"- Source: \`{SOURCE}\`", f"- Source bytes: **{source_size:,}**",
-        f"- Source SHA-256: \`{source_hash}\`", f"- Dimensions: {source_pixels[0][0]} × {source_pixels[0][1]}",
+        f"- Source: `{SOURCE}`", f"- Source bytes: **{source_size:,}**",
+        f"- Source SHA-256: `{source_hash}`", f"- Dimensions: {source_pixels[0][0]} × {source_pixels[0][1]}",
         f"- Repeats per method: {REPEATS}; median wall-clock time reported.", "",
         "| Method | Family | Output bytes | Reduction vs PNG | Median seconds | Exactness checks |",
         "|---|---|---:|---:|---:|---|",
