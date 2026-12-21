@@ -1,0 +1,43 @@
+name: TORS PNG standard compression baselines
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "experiments/formats/png/corpus/**"
+      - "experiments/formats/png/baselines/**"
+      - "experiments/formats/png/tools/**"
+      - ".github/workflows/png-baselines.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tors-png-baselines-\${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  png-baselines:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Install benchmark tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3 python3-pil gzip zstd optipng pngcrush advancecomp oxipng
+      - name: Run standard compression baselines
+        env:
+          TORS_PNG_BENCH_REPEATS: "3"
+        run: |
+          python3 experiments/formats/png/tools/benchmark_baselines.py \
+            experiments/formats/png/corpus/archive-cc0.png \
+            experiments/formats/png/baselines/latest
+      - name: Upload benchmark report and candidates
+        uses: actions/upload-artifact@v4
+        with:
+          name: tors-png-standard-baselines
+          path: experiments/formats/png/baselines/latest/
+          if-no-files-found: error
+          retention-days: 90
