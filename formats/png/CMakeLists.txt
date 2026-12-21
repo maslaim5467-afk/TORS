@@ -1,24 +1,23 @@
-add_library(tors-format-png-research STATIC
-    src/png_inspect.c
-)
-target_include_directories(tors-format-png-research
-    PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include
-)
+add_library(tors-format-png-research STATIC src/png_inspect.c)
+target_include_directories(tors-format-png-research PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(tors-format-png-research PUBLIC ZLIB::ZLIB)
 target_compile_options(tors-format-png-research PRIVATE
     $<$<C_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>
 )
 
-add_executable(tors-format-png-inspect
-    tools/png_inspect.c
+add_library(tors-format-png-decoder STATIC src/png_decode.c)
+target_include_directories(tors-format-png-decoder PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_link_libraries(tors-format-png-decoder PUBLIC tors-format-png-research ZLIB::ZLIB)
+target_compile_options(tors-format-png-decoder PRIVATE
+    $<$<C_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>
 )
+
+add_executable(tors-format-png-inspect tools/png_inspect.c)
 target_link_libraries(tors-format-png-inspect PRIVATE tors-format-png-research)
 target_compile_options(tors-format-png-inspect PRIVATE
     $<$<C_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>
 )
-set_target_properties(tors-format-png-inspect PROPERTIES
-    RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/bin"
-)
+set_target_properties(tors-format-png-inspect PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/bin")
 
 if(TORS_BUILD_TESTS)
     add_executable(tors-format-png-tests tests/test_png_inspect.c)
@@ -26,12 +25,17 @@ if(TORS_BUILD_TESTS)
     target_compile_options(tors-format-png-tests PRIVATE
         $<$<C_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>
     )
-    set_target_properties(tors-format-png-tests PROPERTIES
-        RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/bin"
-    )
+    set_target_properties(tors-format-png-tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/bin")
     add_test(NAME tors-format-png-tests COMMAND tors-format-png-tests)
-    add_test(NAME tors-format-png-reference-sample
-        COMMAND tors-format-png-inspect
-            "${PROJECT_SOURCE_DIR}/experiments/formats/png/corpus/archive-cc0.png"
+
+    add_executable(tors-format-png-decoder-tests tests/test_png_decode.c)
+    target_link_libraries(tors-format-png-decoder-tests PRIVATE tors-format-png-decoder)
+    target_compile_options(tors-format-png-decoder-tests PRIVATE
+        $<$<C_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>
     )
+    set_target_properties(tors-format-png-decoder-tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/bin")
+    add_test(NAME tors-format-png-decoder-tests COMMAND tors-format-png-decoder-tests)
+
+    add_test(NAME tors-format-png-reference-sample
+        COMMAND tors-format-png-inspect "${PROJECT_SOURCE_DIR}/experiments/formats/png/corpus/archive-cc0.png")
 endif()
