@@ -8,6 +8,13 @@ static void put_u16le(uint8_t *p, uint16_t v) {
     p[1] = (uint8_t)(v >> 8);
 }
 
+static void put_u32le(uint8_t *p, uint32_t v) {
+    p[0] = (uint8_t)(v & 0xffU);
+    p[1] = (uint8_t)(v >> 8);
+    p[2] = (uint8_t)(v >> 16);
+    p[3] = (uint8_t)(v >> 24);
+}
+
 static void put_u64le(uint8_t *p, uint64_t v) {
     unsigned i;
     for (i = 0U; i < 8U; ++i) p[i] = (uint8_t)(v >> (i * 8U));
@@ -15,6 +22,13 @@ static void put_u64le(uint8_t *p, uint64_t v) {
 
 static uint16_t get_u16le(const uint8_t *p) {
     return (uint16_t)((uint16_t)p[0] | ((uint16_t)p[1] << 8));
+}
+
+static uint32_t get_u32le(const uint8_t *p) {
+    return (uint32_t)p[0] |
+           ((uint32_t)p[1] << 8) |
+           ((uint32_t)p[2] << 16) |
+           ((uint32_t)p[3] << 24);
 }
 
 static uint64_t get_u64le(const uint8_t *p) {
@@ -91,5 +105,65 @@ tors_jp_status tors_jp_unpack(
         memcpy(jpeg, container + TORS_JP_HEADER_SIZE + msize, jsize);
     *metadata_size = msize;
     *jpeg_size = jsize;
+    return TORS_JP_OK;
+}
+
+tors_jp_status tors_jp_tlv_write(
+    uint16_t type,
+    const uint8_t *value, size_t value_size,
+    uint8_t *output, size_t output_capacity, size_t *written
+) {
+    size_t total;
+    if (written == NULL || output == NULL ||
+        (value_size != 0U && value == NULL))
+        return TORS_JP_INVALID_ARGUMENT;
+    *written = 0U;
+    if (type == 0U) return TORS_JP_INVALID_ARGUMENT;
+    if (value_size > (size_t)UINT32_MAX ||
+        value_size > SIZE_MAX - TORS_JP_TLV_HEADER_SIZE)
+        return TORS_JP_SIZE_OVERFLOW;
+    total = TORS_JP_TLV_HEADER_SIZE + value_size;
+    if (output_capacity < total) return TORS_JP_BUFFER_TOO_SMALL;
+
+    put_u16le(output, type);
+    put_u32le(output + 2U, (uint32_t)value_size);
+    if (value_size != 0U)
+        memcpy(output + TORS_JP_TLV_HEADER_SIZE, value, value_size);
+    *written = total;
+    return TORS_JP_OK;
+}
+
+tors_jp_status tors_jp_tlv_next(
+    const uint8_t *metadata, size_t metadata_size, size_t *offset,
+    uint16_t *type, const uint8_t **value, size_t *value_size
+) {
+    size_t remaining, record_value_size;
+    uint16_t record_type;
+    uint32_t length;
+    if (offset == NULL || type == NULL || value == NULL || value_size == NULL ||
+        (metadata_size != 0U && metadata == NULL))
+        return TORS_JP_INVALID_ARGUMENT;
+
+    *type = 0U;
+    *value = NULL;
+    *value_size = 0U;
+    if (*offset > metadata_size) return TORS_JP_CORRUPT_CONTAINER;
+    if (*offset == metadata_size) return TORS_JP_END_OF_METADATA;
+
+    remaining = metadata_size - *offset;
+    if (remaining < TORS_JP_TLV_HEADER_SIZE)
+        return TORS_JP_CORRUPT_CONTAINER;
+
+    record_type = get_u16le(metadata + *offset);
+    length = get_u32le(metadata + *offset + 2U);
+    if (record_type == 0U) return TORS_JP_CORRUPT_CONTAINER;
+    if ((uint64_t)length > (uint64_t)(remaining - TORS_JP_TLV_HEADER_SIZE))
+        return TORS_JP_CORRUPT_CONTAINER;
+
+    record_value_size = (size_t)length;
+    *type = record_type;
+    *value = metadata + *offset + TORS_JP_TLV_HEADER_SIZE;
+    *value_size = record_value_size;
+    *offset += TORS_JP_TLV_HEADER_SIZE + record_value_size;
     return TORS_JP_OK;
 }
