@@ -1,0 +1,33 @@
+add_library(tors-format-png-research STATIC
+    src/png_inspect.c
+)
+target_include_directories(tors-format-png-research
+    PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include
+)
+target_link_libraries(tors-format-png-research PUBLIC ZLIB::ZLIB)
+target_compile_options(tors-format-png-research PRIVATE
+    $<$<C_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>
+)
+
+add_executable(tors-format-png-inspect
+    tools/png_inspect.c
+)
+target_link_libraries(tors-format-png-inspect PRIVATE tors-format-png-research)
+target_compile_options(tors-format-png-inspect PRIVATE
+    $<$<C_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>
+)
+set_target_properties(tors-format-png-inspect PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/bin"
+)
+
+if(TORS_BUILD_TESTS)
+    add_executable(tors-format-png-tests tests/test_png_inspect.c)
+    target_link_libraries(tors-format-png-tests PRIVATE tors-format-png-research)
+    target_compile_options(tors-format-png-tests PRIVATE
+        $<$<C_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>
+    )
+    set_target_properties(tors-format-png-tests PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/bin"
+    )
+    add_test(NAME tors-format-png-tests COMMAND tors-format-png-tests)
+endif()
