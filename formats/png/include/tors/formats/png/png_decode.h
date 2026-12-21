@@ -26,6 +26,15 @@ tors_png_decode_status tors_png_decode_scanlines(
     const uint8_t *png, size_t png_size, uint8_t *output,
     size_t output_capacity, size_t *required_output_bytes,
     tors_png_report *report);
+/*
+ * Decode to tightly packed RGBA8 pixels. Palette indices are expanded,
+ * tRNS transparency is applied, and 16-bit samples are rounded to 8-bit.
+ * The output size is width * height * 4 bytes.
+ */
+tors_png_decode_status tors_png_decode_rgba8(
+    const uint8_t *png, size_t png_size, uint8_t *output,
+    size_t output_capacity, size_t *required_output_bytes,
+    tors_png_report *report);
 const char *tors_png_decode_status_string(tors_png_decode_status status);
 #ifdef __cplusplus
 }
