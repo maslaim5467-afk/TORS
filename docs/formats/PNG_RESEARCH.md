@@ -7,10 +7,9 @@
 
 This module begins format-specific PNG research inside the TORS system. Its
 inspector validates the PNG container, reports IHDR/IDAT information, and
-checks chunk CRCs and selected structural constraints. A separate initial
-decoder library now reconstructs non-interlaced packed scanlines; complete
-pixel/color conversion, recompression, and a TORS transfer protocol remain
-unimplemented.
+checks chunk CRCs and selected structural constraints. A separate decoder library reconstructs non-interlaced and Adam7-interlaced
+packed raster scanlines; complete color conversion, recompression, and a TORS
+transfer protocol remain unimplemented.
 
 ## Current module
 
@@ -79,9 +78,9 @@ unsupported rather than decoded as a non-interlaced image.
 
 The output is the unfiltered packed scanline byte stream: sample bit depth and
 byte order are retained, palette indices remain indices, and no display color
-conversion is performed. This first increment supports non-interlaced PNG
-only. Adam7, palette expansion, tRNS application, color management, and
-TORS-specific compression are not implemented.
+conversion is performed. Both non-interlaced and Adam7 scanline layouts are
+supported by this decoder increment. Palette expansion, tRNS application,
+color management, and TORS-specific compression are not implemented.
 
 ### Real reference-image comparison
 
@@ -97,12 +96,27 @@ This validates one real image and profile, not full PNG compatibility. The
 module remains a research library, not a declaration that PNG is fully
 supported.
 
+### Real Adam7 corpus comparison
+
+The dedicated PNG workflow also fetches the pinned PNG Suite sample
+`basi6a08.png` (32×32, 8-bit RGBA, Adam7 interlaced). The fetched file is
+checked against its pinned Git blob identifier before decoding. TORS
+reconstructs 4,096 packed RGBA bytes, and every byte matches the independent
+Pillow decode. The decoded output SHA-256 is
+`2eb6a2cb3166e9c188add371157e9f81caa18fdf34d218844ed930b53b7431d2`.
+
+The exact source revision, file size, Git blob identifier, SHA-256, license,
+and test result are recorded in
+[Adam7 experiment 001](../../experiments/formats/png/decoder/adam7-pngsuite-001.md).
+This is one real PNG Suite file, alongside the synthetic fixtures; it does not
+prove compatibility with every Adam7 profile or all ancillary-chunk behavior.
+
 ## Research plan
 
 1. Expand the corpus across color types, bit depths, interlace modes, palettes,
    transparency, and ancillary chunks.
 2. Validate the inspector against independent PNG implementations.
-3. Extend decoder tests across remaining legal color types and bit depths and a broader real-image corpus; then add Adam7 support. Current synthetic coverage includes RGB8 filter combinations, packed 1-bit grayscale, packed 4-bit palette indices, 16-bit grayscale, RGBA8, invalid filters, corrupted zlib input, and explicit Adam7 rejection. The reference PNG is compared byte-for-byte against Pillow's independent decoded pixels.
+3. Extend decoder tests across remaining legal color types and bit depths and a broader real-image corpus. Current synthetic coverage includes RGB8 filter combinations, packed 1-bit grayscale, packed 4-bit palette indices, 16-bit grayscale, RGBA8, invalid filters, corrupted zlib input, and Adam7 reconstruction. Both the non-interlaced CC0 reference and a real Adam7 PNG Suite sample are compared byte-for-byte against Pillow's independent decoded pixels.
 4. Measure existing PNG compression behavior before proposing a new method. The first screening run is recorded in `experiments/formats/png/baselines/report.md` with machine-readable data in `results.json`; it found negligible gains from generic wrappers, no gain from AdvanceCOMP, and a larger PNGCrush output.
 5. Explore reversible filtering/prediction and entropy coding independently.
 6. Specify a versioned TORS-PNG container/protocol only after experiments show
