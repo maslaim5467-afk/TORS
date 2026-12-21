@@ -26,13 +26,22 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake gcc libcurl4-openssl-dev zlib1g-dev libzstd-dev
+          sudo apt-get install -y cmake gcc libcurl4-openssl-dev zlib1g-dev libzstd-dev python3-pil
 
       - name: Configure C17 build
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 
       - name: Build PNG research targets
-        run: cmake --build build --parallel --target tors-format-png-inspect tors-format-png-tests tors-format-png-decoder-tests
+        run: cmake --build build --parallel --target tors-format-png-inspect tors-format-png-tests tors-format-png-decoder-tests tors-format-png-decode-file
 
       - name: Run PNG inspector tests
         run: ctest --test-dir build --output-on-failure -R "^tors-format-png-(tests|decoder-tests)$"
+
+      - name: Decode reference PNG and compare pixels with Pillow
+        run: |
+          ./build/bin/tors-format-png-decode-file \
+            experiments/formats/png/corpus/archive-cc0.png \
+            build/archive-cc0.scanlines
+          python3 experiments/formats/png/tools/verify_decoder_with_pillow.py \
+            experiments/formats/png/corpus/archive-cc0.png \
+            build/archive-cc0.scanlines
