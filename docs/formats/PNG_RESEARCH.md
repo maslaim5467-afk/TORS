@@ -156,6 +156,23 @@ The exact command line, sample scope, and run links are recorded in
 This is useful dynamic-analysis evidence, not a formal proof of memory safety
 or a substitute for fuzzing and cross-platform validation.
 
+### Bounded fuzzing
+
+The PNG workflow compiles a Clang/libFuzzer harness with AddressSanitizer and
+UndefinedBehaviorSanitizer. It exercises the inspector, packed scanline
+decoder, and RGBA8 decoder using 15 pinned PNG Suite seed files. The harness
+caps input length at 1 MiB, decoded dimensions at 262,144 pixels, and output
+allocations to explicit limits.
+
+The first 30-second run completed 7,622,725 executions, reached 273 coverage
+counters and 585 features, and reported no crash, sanitizer finding, or
+timeout. Peak reported RSS was 452 MiB. The exact run and its limits are
+recorded in
+[fuzz experiment 001](../../experiments/formats/png/decoder/fuzz-validation-001.md).
+
+This is bounded initial fuzz evidence, not proof of safety. Large input files
+and images above the harness limits are deliberately excluded.
+
 ## Research plan
 
 1. Expand the corpus across color types, bit depths, interlace modes, palettes,
