@@ -514,7 +514,7 @@ int main(void) {
             255U, 0U, 0U, 0U, 255U, 0U
         };
         static const uint8_t filters[1] = {0U};
-        static const uint8_t trns[6] = {0U, 0U, 0U, 255U, 0U, 255U};
+        static const uint8_t trns[6] = {0U, 0U, 0U, 255U, 0U, 0U};
         static const uint8_t expected_rgba[8] = {
             255U, 0U, 0U, 255U, 0U, 255U, 0U, 0U
         };
