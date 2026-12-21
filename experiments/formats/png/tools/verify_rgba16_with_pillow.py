@@ -23,7 +23,7 @@ def main() -> int:
                 f"expected lossless 16-bit grayscale mode, got {image.mode}"
             )
         width, height = image.size
-        samples = [int(value) for value in image.getdata()]
+        samples = [int(value) for value in image.get_flattened_data()]
 
     raw = output_path.read_bytes()
     expected_size = width * height * 8
