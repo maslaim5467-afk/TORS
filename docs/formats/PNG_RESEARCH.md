@@ -6,9 +6,11 @@
 ## Purpose
 
 This module begins format-specific PNG research inside the TORS system. Its
-first tool inspects the PNG container, reports IHDR/IDAT information, and
-validates chunk CRCs and selected structural constraints. It does not yet
-decode pixels, recompress image data, or define a TORS transfer protocol.
+inspector validates the PNG container, reports IHDR/IDAT information, and
+checks chunk CRCs and selected structural constraints. A separate initial
+decoder library now reconstructs non-interlaced packed scanlines; complete
+pixel/color conversion, recompression, and a TORS transfer protocol remain
+unimplemented.
 
 ## Current module
 
@@ -59,16 +61,22 @@ separate experiment directories.
 
 ## First decoder library increment
 
-A separate static library target, `tors-format-png-decoder`, now provides
+A separate static library target, `tors-format-png-decoder`, provides
 `tors_png_decode_scanlines()`. It validates the container through the
-structural inspector, concatenates IDAT chunks, inflates the zlib stream with
-an exact expected output size, and reverses PNG filters 0–4.
+structural inspector, concatenates the IDAT sequence, inflates the zlib stream
+to the exact expected filtered size, and reverses PNG filters 0–4.
+
+The C tests now exercise all 25 combinations of first-row and second-row
+filters on a 2×2 RGB8 image. This exercises the left, above, and upper-left
+predictor dependencies across rows. The fixture splits its zlib stream across
+two IDAT chunks, and a separate case confirms rejection of an invalid filter.
 
 The output is the unfiltered packed scanline byte stream: sample bit depth and
 byte order are retained, palette indices remain indices, and no display color
 conversion is performed. This first increment supports non-interlaced PNG
 only. Adam7, palette expansion, tRNS application, color management, and
-TORS-specific compression are not implemented. This is a decoder research
+TORS-specific compression are not implemented. These are decoder unit tests,
+not yet a real-image pixel-comparison result; the module remains a research
 library, not a declaration that PNG is fully supported.
 
 ## Research plan
@@ -76,7 +84,7 @@ library, not a declaration that PNG is fully supported.
 1. Expand the corpus across color types, bit depths, interlace modes, palettes,
    transparency, and ancillary chunks.
 2. Validate the inspector against independent PNG implementations.
-3. Extend decoder tests across multi-row predictor dependencies, legal color types and bit depths, malformed zlib streams, and real-image pixel comparison; then add Adam7 support.
+3. Extend decoder tests across legal color types and bit depths, malformed zlib streams, and real-image pixel comparison; then add Adam7 support. Multi-row predictor dependencies and split-IDAT concatenation are covered by the current synthetic test suite.
 4. Measure existing PNG compression behavior before proposing a new method. The first screening run is recorded in `experiments/formats/png/baselines/report.md` with machine-readable data in `results.json`; it found negligible gains from generic wrappers, no gain from AdvanceCOMP, and a larger PNGCrush output.
 5. Explore reversible filtering/prediction and entropy coding independently.
 6. Specify a versioned TORS-PNG container/protocol only after experiments show
