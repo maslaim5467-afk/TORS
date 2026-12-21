@@ -309,6 +309,193 @@ tors_png_decode_status tors_png_decode_scanlines(
     return TORS_PNG_DECODE_OK;
 }
 
+
+static uint16_t read_be16_decode(const uint8_t *p) {
+    return (uint16_t)(((uint16_t)p[0] << 8) | p[1]);
+}
+
+static uint16_t read_sample(const uint8_t *row, uint32_t x,
+    unsigned int channel, unsigned int channels, uint8_t bit_depth) {
+    if (bit_depth < 8U) {
+        uint64_t bit_offset = (uint64_t)x * bit_depth;
+        unsigned int shift = 8U - bit_depth -
+            (unsigned int)(bit_offset % 8U);
+        return (uint16_t)((row[(size_t)(bit_offset / 8U)] >> shift) &
+            ((1U << bit_depth) - 1U));
+    }
+    {
+        size_t bytes_per_sample = bit_depth / 8U;
+        size_t offset = ((size_t)x * channels + channel) *
+            bytes_per_sample;
+        if (bit_depth == 8U) return row[offset];
+        return read_be16_decode(row + offset);
+    }
+}
+
+static uint8_t sample_to_u8(uint16_t sample, uint8_t bit_depth) {
+    if (bit_depth == 8U) return (uint8_t)sample;
+    if (bit_depth == 16U) {
+        return (uint8_t)(((uint32_t)sample * 255U + 32767U) / 65535U);
+    }
+    return (uint8_t)(((uint32_t)sample * 255U) /
+        ((1U << bit_depth) - 1U));
+}
+
+tors_png_decode_status tors_png_decode_rgba8(
+    const uint8_t *png, size_t png_size, uint8_t *output,
+    size_t output_capacity, size_t *required_output_bytes,
+    tors_png_report *report) {
+    tors_png_report info;
+    uint8_t palette[768];
+    uint8_t palette_alpha[256];
+    size_t palette_entries = 0U, transparency_count = 0U;
+    uint16_t transparent_gray = 0U;
+    uint16_t transparent_red = 0U, transparent_green = 0U;
+    uint16_t transparent_blue = 0U;
+    int has_trns = 0;
+    size_t offset = 8U, raw_size = 0U, raw_row_bytes;
+    size_t rgba_row_bytes, rgba_size, y, x;
+    uint8_t *raw = NULL;
+    tors_png_decode_status status;
+    unsigned int channels;
+
+    if (png == NULL || required_output_bytes == NULL)
+        return TORS_PNG_DECODE_INVALID_ARGUMENT;
+    *required_output_bytes = 0U;
+    if (tors_png_inspect(png, png_size, &info) != TORS_PNG_OK)
+        return TORS_PNG_DECODE_INVALID_PNG;
+    if ((size_t)info.width > SIZE_MAX / 4U)
+        return TORS_PNG_DECODE_SIZE_OVERFLOW;
+    rgba_row_bytes = (size_t)info.width * 4U;
+    if ((size_t)info.height > SIZE_MAX / rgba_row_bytes)
+        return TORS_PNG_DECODE_SIZE_OVERFLOW;
+    rgba_size = rgba_row_bytes * (size_t)info.height;
+    *required_output_bytes = rgba_size;
+    if (report != NULL) *report = info;
+    if (output == NULL || output_capacity < rgba_size)
+        return TORS_PNG_DECODE_OUTPUT_TOO_SMALL;
+
+    memset(palette, 0, sizeof(palette));
+    memset(palette_alpha, 255, sizeof(palette_alpha));
+    while (offset + 12U <= png_size) {
+        uint32_t length = read_be32_decode(png + offset);
+        const uint8_t *type = png + offset + 4U;
+        const uint8_t *payload = png + offset + 8U;
+        if (memcmp(type, "PLTE", 4U) == 0) {
+            palette_entries = (size_t)length / 3U;
+            memcpy(palette, payload, length);
+        } else if (memcmp(type, "tRNS", 4U) == 0) {
+            has_trns = 1;
+            if (info.color_type == 0U) {
+                transparent_gray = read_be16_decode(payload);
+            } else if (info.color_type == 2U) {
+                transparent_red = read_be16_decode(payload);
+                transparent_green = read_be16_decode(payload + 2U);
+                transparent_blue = read_be16_decode(payload + 4U);
+            } else if (info.color_type == 3U) {
+                transparency_count = length;
+                memcpy(palette_alpha, payload, length);
+            }
+        }
+        offset += (size_t)length + 12U;
+        if (memcmp(type, "IEND", 4U) == 0) break;
+    }
+
+    status = tors_png_decode_scanlines(png, png_size, NULL, 0U,
+        &raw_size, NULL);
+    if (status != TORS_PNG_DECODE_OUTPUT_TOO_SMALL) return status;
+    raw = (uint8_t *)malloc(raw_size == 0U ? 1U : raw_size);
+    if (raw == NULL) return TORS_PNG_DECODE_OUT_OF_MEMORY;
+    status = tors_png_decode_scanlines(png, png_size, raw, raw_size,
+        &raw_size, NULL);
+    if (status != TORS_PNG_DECODE_OK) {
+        free(raw);
+        return status;
+    }
+
+    channels = png_channels(info.color_type);
+    raw_row_bytes = raw_size / (size_t)info.height;
+    for (y = 0U; y < (size_t)info.height; ++y) {
+        const uint8_t *row = raw + y * raw_row_bytes;
+        uint8_t *rgba = output + y * rgba_row_bytes;
+        for (x = 0U; x < (size_t)info.width; ++x) {
+            uint16_t sample[4] = {0U, 0U, 0U, 65535U};
+            uint8_t red, green, blue, alpha = 255U;
+            switch (info.color_type) {
+            case 0U:
+                sample[0] = read_sample(row, (uint32_t)x, 0U,
+                    channels, info.bit_depth);
+                red = green = blue = sample_to_u8(sample[0],
+                    info.bit_depth);
+                if (has_trns && sample[0] == transparent_gray)
+                    alpha = 0U;
+                break;
+            case 2U:
+                sample[0] = read_sample(row, (uint32_t)x, 0U,
+                    channels, info.bit_depth);
+                sample[1] = read_sample(row, (uint32_t)x, 1U,
+                    channels, info.bit_depth);
+                sample[2] = read_sample(row, (uint32_t)x, 2U,
+                    channels, info.bit_depth);
+                red = sample_to_u8(sample[0], info.bit_depth);
+                green = sample_to_u8(sample[1], info.bit_depth);
+                blue = sample_to_u8(sample[2], info.bit_depth);
+                if (has_trns && sample[0] == transparent_red &&
+                    sample[1] == transparent_green &&
+                    sample[2] == transparent_blue)
+                    alpha = 0U;
+                break;
+            case 3U: {
+                uint16_t index = read_sample(row, (uint32_t)x, 0U,
+                    channels, info.bit_depth);
+                if ((size_t)index >= palette_entries) {
+                    free(raw);
+                    return TORS_PNG_DECODE_INVALID_PNG;
+                }
+                red = palette[(size_t)index * 3U];
+                green = palette[(size_t)index * 3U + 1U];
+                blue = palette[(size_t)index * 3U + 2U];
+                if ((size_t)index < transparency_count)
+                    alpha = palette_alpha[index];
+                break;
+            }
+            case 4U:
+                sample[0] = read_sample(row, (uint32_t)x, 0U,
+                    channels, info.bit_depth);
+                sample[1] = read_sample(row, (uint32_t)x, 1U,
+                    channels, info.bit_depth);
+                red = green = blue = sample_to_u8(sample[0],
+                    info.bit_depth);
+                alpha = sample_to_u8(sample[1], info.bit_depth);
+                break;
+            case 6U:
+                sample[0] = read_sample(row, (uint32_t)x, 0U,
+                    channels, info.bit_depth);
+                sample[1] = read_sample(row, (uint32_t)x, 1U,
+                    channels, info.bit_depth);
+                sample[2] = read_sample(row, (uint32_t)x, 2U,
+                    channels, info.bit_depth);
+                sample[3] = read_sample(row, (uint32_t)x, 3U,
+                    channels, info.bit_depth);
+                red = sample_to_u8(sample[0], info.bit_depth);
+                green = sample_to_u8(sample[1], info.bit_depth);
+                blue = sample_to_u8(sample[2], info.bit_depth);
+                alpha = sample_to_u8(sample[3], info.bit_depth);
+                break;
+            default:
+                free(raw);
+                return TORS_PNG_DECODE_INVALID_PNG;
+            }
+            rgba[x * 4U] = red;
+            rgba[x * 4U + 1U] = green;
+            rgba[x * 4U + 2U] = blue;
+            rgba[x * 4U + 3U] = alpha;
+        }
+    }
+    free(raw);
+    return TORS_PNG_DECODE_OK;
+}
+
 const char *tors_png_decode_status_string(tors_png_decode_status s) {
     switch (s) {
     case TORS_PNG_DECODE_OK: return "ok";
