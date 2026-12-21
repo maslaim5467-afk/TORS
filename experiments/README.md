@@ -1020,3 +1020,63 @@ synthetic fixtures. It does not establish every Adam7 bit depth, color type,
 or PNG ancillary-chunk behavior. Palette expansion, tRNS
 application, color management, and TORS-PNG compression remain outside the
 current decoder scope. No file-size or network-saving claim is made.
+
+
+## Experiment 18 — TORS-PNG RGBA8 conversion and transparency handling
+
+### Purpose
+
+Add a display-oriented pixel conversion layer without changing the existing
+packed scanline decoder. The new API expands PNG source samples into a tightly
+packed RGBA8 raster and applies the PNG transparency mechanisms supported by
+the format's core color types.
+
+### Implementation
+
+- API: `tors_png_decode_rgba8()` in
+  `formats/png/include/tors/formats/png/png_decode.h`
+- Implementation: `formats/png/src/png_decode.c`
+- Structural validation: `formats/png/src/png_inspect.c`
+- Synthetic decoder tests: `formats/png/tests/test_png_decode.c`
+- Inspector tests: `formats/png/tests/test_png_inspect.c`
+
+### Implemented behavior
+
+- Grayscale samples at legal bit depths are expanded to 8-bit RGB channels.
+- Truecolor RGB samples are copied/scaled to RGBA8.
+- Indexed samples are expanded through PLTE.
+- Palette alpha values are applied from tRNS; entries beyond the tRNS
+  payload default to fully opaque.
+- Grayscale and truecolor tRNS keys set matching pixels fully transparent.
+- Gray-alpha and RGBA inputs preserve their alpha channels.
+- 16-bit samples are rounded to 8-bit using
+  `(sample × 255 + 32767) / 65535`.
+- Invalid palette indices are rejected instead of reading outside PLTE.
+
+The inspector additionally validates tRNS uniqueness, placement, legal
+color-type usage, transparency-key lengths, grayscale/RGB key ranges, and
+indexed transparency length relative to PLTE.
+
+### Synthetic validation
+
+The C tests include:
+- 2-bit grayscale expansion with a matching transparent sample;
+- RGB8 tRNS key matching;
+- indexed palette expansion with opaque, partial, and fully transparent
+  entries, plus default opacity for entries omitted from tRNS;
+- gray-alpha conversion;
+- invalid palette-index rejection;
+- inspector rejection of malformed, duplicate, or forbidden tRNS chunks.
+
+### Scope
+
+This increment adds RGBA8 conversion but does not add ICC/color-profile
+management, gamma correction, chromaticity handling, or a PNG encoder.
+Sixteen-bit input is intentionally reduced to 8-bit by the documented
+rounding formula. The packed scanline API remains the exact representation
+path when callers need source sample depth and byte order preserved.
+
+The synthetic conversion tests are not yet an independent real-image
+comparison. A real PNG corpus with palette transparency and alpha-bearing
+profiles must be compared against Pillow before broad RGBA8 compatibility is
+claimed. No compression ratio or network saving is claimed.
