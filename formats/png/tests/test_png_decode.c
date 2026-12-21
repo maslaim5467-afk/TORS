@@ -148,6 +148,96 @@ static size_t generic_fixture(uint8_t *png, uint32_t width,
     return chunk(png, n, "IEND", NULL, 0U);
 }
 
+
+static size_t adam7_fixture(uint8_t *png, uint32_t width,
+    uint32_t height, uint8_t bit_depth, uint8_t color_type,
+    unsigned int channels, const uint8_t *pixels) {
+    static const uint32_t xs[7] = {0U, 4U, 0U, 2U, 0U, 1U, 0U};
+    static const uint32_t ys[7] = {0U, 0U, 4U, 0U, 2U, 0U, 1U};
+    static const uint32_t xd[7] = {8U, 8U, 4U, 4U, 2U, 2U, 1U};
+    static const uint32_t yd[7] = {8U, 8U, 8U, 4U, 4U, 2U, 2U};
+    uint8_t ihdr[13] = {0};
+    uint8_t filtered[2048], pass_row[64], previous[64];
+    uint8_t compressed[2048];
+    uLongf compressed_size = sizeof(compressed);
+    size_t full_row_bytes =
+        ((size_t)width * channels * bit_depth + 7U) / 8U;
+    size_t bpp = ((size_t)channels * bit_depth + 7U) / 8U;
+    size_t filtered_size = 0U, n = 8U, p, py, px, i;
+
+    if (bpp == 0U) bpp = 1U;
+    png[0] = 0x89U; png[1] = 'P'; png[2] = 'N'; png[3] = 'G';
+    png[4] = 13U; png[5] = 10U; png[6] = 26U; png[7] = 10U;
+    put32(ihdr, width);
+    put32(ihdr + 4U, height);
+    ihdr[8] = bit_depth;
+    ihdr[9] = color_type;
+    ihdr[12] = 1U;
+    n = chunk(png, n, "IHDR", ihdr, 13U);
+
+    for (p = 0U; p < 7U; ++p) {
+        uint32_t pass_width = width <= xs[p] ? 0U :
+            (width - xs[p] + xd[p] - 1U) / xd[p];
+        uint32_t pass_height = height <= ys[p] ? 0U :
+            (height - ys[p] + yd[p] - 1U) / yd[p];
+        size_t pass_row_bytes =
+            ((size_t)pass_width * channels * bit_depth + 7U) / 8U;
+        size_t pixel_bytes = (size_t)channels * (bit_depth / 8U);
+        if (pass_width == 0U || pass_height == 0U) continue;
+        if (pass_row_bytes > sizeof(pass_row)) return 0U;
+
+        for (py = 0U; py < (size_t)pass_height; ++py) {
+            uint8_t filter = (uint8_t)((p + py) % 5U);
+            uint32_t dest_y = ys[p] + (uint32_t)py * yd[p];
+            memset(pass_row, 0, pass_row_bytes);
+            for (px = 0U; px < (size_t)pass_width; ++px) {
+                uint32_t dest_x = xs[p] + (uint32_t)px * xd[p];
+                if (bit_depth < 8U) {
+                    uint64_t source_bit = (uint64_t)dest_x * bit_depth;
+                    uint64_t target_bit = (uint64_t)px * bit_depth;
+                    size_t source_byte = (size_t)(source_bit / 8U);
+                    size_t target_byte = (size_t)(target_bit / 8U);
+                    unsigned int source_shift =
+                        8U - bit_depth - (unsigned int)(source_bit % 8U);
+                    unsigned int target_shift =
+                        8U - bit_depth - (unsigned int)(target_bit % 8U);
+                    uint8_t mask = (uint8_t)((1U << bit_depth) - 1U);
+                    uint8_t sample = (uint8_t)(
+                        (pixels[(size_t)dest_y * full_row_bytes + source_byte]
+                            >> source_shift) & mask);
+                    pass_row[target_byte] = (uint8_t)(
+                        pass_row[target_byte] |
+                        (uint8_t)(sample << target_shift));
+                } else {
+                    size_t source_offset = (size_t)dest_y * full_row_bytes +
+                        (size_t)dest_x * pixel_bytes;
+                    size_t target_offset = (size_t)px * pixel_bytes;
+                    memcpy(pass_row + target_offset,
+                        pixels + source_offset, pixel_bytes);
+                }
+            }
+
+            if (filtered_size + pass_row_bytes + 1U > sizeof(filtered))
+                return 0U;
+            filtered[filtered_size++] = filter;
+            for (i = 0U; i < pass_row_bytes; ++i) {
+                uint8_t left = i >= bpp ? pass_row[i - bpp] : 0U;
+                uint8_t up = py != 0U ? previous[i] : 0U;
+                uint8_t upper_left = (py != 0U && i >= bpp)
+                    ? previous[i - bpp] : 0U;
+                uint8_t pred = predictor(filter, left, up, upper_left);
+                filtered[filtered_size++] = (uint8_t)(pass_row[i] - pred);
+            }
+            memcpy(previous, pass_row, pass_row_bytes);
+        }
+    }
+
+    if (compress2(compressed, &compressed_size, filtered,
+        (uLong)filtered_size, Z_BEST_COMPRESSION) != Z_OK) return 0U;
+    n = chunk(png, n, "IDAT", compressed, (uint32_t)compressed_size);
+    return chunk(png, n, "IEND", NULL, 0U);
+}
+
 static int corrupt_first_idat_header(uint8_t *png, size_t png_size) {
     size_t offset = 8U;
     while (offset + 12U <= png_size) {
@@ -174,7 +264,7 @@ int main(void) {
         10U, 20U, 30U, 40U, 50U, 60U,
         70U, 80U, 90U, 100U, 110U, 120U
     };
-    uint8_t png[512], output[12] = {0};
+    uint8_t png[4096], output[256] = {0};
     size_t png_size, required = 0U;
     tors_png_decode_status status;
     tors_png_report info;
@@ -284,16 +374,43 @@ int main(void) {
         CHECK(status == TORS_PNG_DECODE_ZLIB_ERROR);
     }
 
-    /* Adam7 files are structurally accepted but explicitly unsupported yet. */
+    /* Adam7 RGB8 reconstructs all seven passes into final raster order. */
     {
-        static const uint8_t pixels[1] = {7U};
-        static const uint8_t filters[1] = {0U};
-        png_size = generic_fixture(png, 1U, 1U, 8U, 0U, 1U, 1U,
-            pixels, filters);
+        uint8_t pixels[8U * 8U * 3U];
+        size_t i;
+        for (i = 0U; i < sizeof(pixels); ++i)
+            pixels[i] = (uint8_t)((i * 37U + i / 3U * 11U) & 0xffU);
+        png_size = adam7_fixture(png, 8U, 8U, 8U, 2U, 3U, pixels);
         CHECK(png_size != 0U);
+        memset(output, 0, sizeof(output));
         status = tors_png_decode_scanlines(png, png_size, output,
             sizeof(output), &required, NULL);
-        CHECK(status == TORS_PNG_DECODE_UNSUPPORTED_INTERLACE);
+        CHECK(status == TORS_PNG_DECODE_OK);
+        CHECK(required == sizeof(pixels));
+        CHECK(memcmp(output, pixels, sizeof(pixels)) == 0);
+    }
+
+    /* Adam7 also scatters packed 1-bit grayscale samples without expansion. */
+    {
+        uint8_t pixels[9U * 2U] = {0};
+        size_t x, y;
+        for (y = 0U; y < 9U; ++y) {
+            for (x = 0U; x < 9U; ++x) {
+                if (((x * 3U + y * 5U) % 4U) < 2U) {
+                    size_t bit = x;
+                    pixels[y * 2U + bit / 8U] |=
+                        (uint8_t)(1U << (7U - (unsigned int)(bit % 8U)));
+                }
+            }
+        }
+        png_size = adam7_fixture(png, 9U, 9U, 1U, 0U, 1U, pixels);
+        CHECK(png_size != 0U);
+        memset(output, 0, sizeof(output));
+        status = tors_png_decode_scanlines(png, png_size, output,
+            sizeof(output), &required, NULL);
+        CHECK(status == TORS_PNG_DECODE_OK);
+        CHECK(required == sizeof(pixels));
+        CHECK(memcmp(output, pixels, sizeof(pixels)) == 0);
     }
 
     puts("PNG scanline decoder tests passed");
