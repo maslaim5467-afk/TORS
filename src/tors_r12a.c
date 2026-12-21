@@ -491,6 +491,8 @@ tors_r12a_status tors_r12a_decode(
 }
 
 
+/* Reversible 12-bit big-endian RAW packing helpers used by the file trial. */
+
 tors_r12a_status tors_r12a_unpack_12be(
     const uint8_t *packed, size_t packed_size,
     uint16_t *samples, size_t sample_capacity, size_t sample_count

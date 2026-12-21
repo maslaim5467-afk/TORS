@@ -27,14 +27,36 @@ jobs:
         with:
           persist-credentials: true
 
+      - name: Prepare apt archive cache
+        run: |
+          mkdir -p "$HOME/.cache/apt/archives/partial"
+          chmod -R a+rwX "$HOME/.cache/apt/archives"
+
+      - name: Cache apt package archives
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/apt/archives
+          key: ${{ runner.os }}-apt-native-v1
+          restore-keys: |
+            ${{ runner.os }}-apt-native-
+
       - name: Install C17 build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake gcc libcurl4-openssl-dev zlib1g-dev libjpeg-turbo-progs
+          sudo apt-get -o Dir::Cache::archives="$HOME/.cache/apt/archives" install -y cmake gcc ccache libcurl4-openssl-dev zlib1g-dev libjpeg-turbo-progs
+          sudo chmod -R a+rwX "$HOME/.cache/apt/archives"
+
+      - name: Cache compiler outputs
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ${{ runner.os }}-ccache-${{ hashFiles('**/*.c', '**/*.h', 'CMakeLists.txt') }}
+          restore-keys: |
+            ${{ runner.os }}-ccache-
 
       - name: Configure and build
         run: |
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER_LAUNCHER=ccache
           cmake --build build --parallel
 
       - name: Download pinned RAW sample and metadata
