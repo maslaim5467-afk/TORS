@@ -36,6 +36,7 @@ The inspector currently checks:
 - IHDR presence, dimensions, legal bit-depth/color-type combinations,
   compression/filter methods, and interlace method;
 - PLTE placement, size, and indexed-color palette bounds;
+- tRNS placement, uniqueness, legal color-type usage, key lengths, and palette-alpha bounds;
 - contiguous IDAT sequence and required PLTE for indexed-color images;
 - rejection of unknown critical chunks;
 - zero-length IEND and absence of trailing bytes.
@@ -82,6 +83,25 @@ conversion is performed. Both non-interlaced and Adam7 scanline layouts are
 supported by this decoder increment. Palette expansion, tRNS application,
 color management, and TORS-specific compression are not implemented.
 
+
+### RGBA8 conversion increment
+
+The decoder now exposes `tors_png_decode_rgba8()` in addition to the packed
+scanline API. The new API returns exactly `width × height × 4` bytes in
+RGBA channel order. It supports the five PNG color types accepted by the
+inspector, including sub-byte grayscale expansion, indexed palette lookup,
+palette alpha from `tRNS`, grayscale/truecolor transparent color keys, and
+existing alpha channels. Sixteen-bit samples are rounded to 8-bit using
+`(sample × 255 + 32767) / 65535`.
+
+The inspector rejects duplicate or misplaced `tRNS` chunks, invalid
+transparency-key lengths, `tRNS` on alpha-bearing color types, and indexed
+transparency data longer than the palette. Synthetic C tests currently cover
+2-bit grayscale transparency, RGB transparency keys, indexed palette alpha
+including the opaque default for unspecified entries, gray-alpha conversion,
+and invalid palette indices. These are unit tests; real-image RGBA8 comparison
+against Pillow is the next validation step.
+
 ### Real reference-image comparison
 
 The dedicated PNG workflow decodes the committed 5472×3080 reference image
@@ -117,7 +137,7 @@ ancillary-chunk behavior.
 1. Expand the corpus across color types, bit depths, interlace modes, palettes,
    transparency, and ancillary chunks.
 2. Validate the inspector against independent PNG implementations.
-3. Extend decoder tests across remaining legal color types and bit depths and a broader real-image corpus. Current synthetic coverage includes RGB8 filter combinations, packed 1-bit grayscale, packed 4-bit palette indices, 16-bit grayscale, RGBA8, invalid filters, corrupted zlib input, and Adam7 reconstruction across four synthetic profiles. The non-interlaced CC0 reference and four real Adam7 PNG Suite profiles are compared byte-for-byte against Pillow's independent decoded pixels.
+3. Validate RGBA8 conversion against independent decoders across real grayscale, truecolor, palette, transparency, and alpha-channel samples. Extend malformed-file coverage and retain packed-scanline exactness tests across the PNG Suite corpus.
 4. Measure existing PNG compression behavior before proposing a new method. The first screening run is recorded in `experiments/formats/png/baselines/report.md` with machine-readable data in `results.json`; it found negligible gains from generic wrappers, no gain from AdvanceCOMP, and a larger PNGCrush output.
 5. Explore reversible filtering/prediction and entropy coding independently.
 6. Specify a versioned TORS-PNG container/protocol only after experiments show
