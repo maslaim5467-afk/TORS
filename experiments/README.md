@@ -537,3 +537,56 @@ authentication code, or signature, and provides no protection against a
 maliciously modified container. The TORS-JP format still stores JPEG payload
 bytes without compression or marker extraction, so this change does not claim
 any size or network saving.
+
+
+## Experiment 11 — exact JPEG APPn/COM marker extraction and reinsertion
+
+### Objective
+
+Test whether JPEG APP0-APP15 and COM marker segments can be moved into the
+TORS-JP metadata stream without changing any byte of the original JPEG after
+reconstruction. The stripped stream retains every other byte, and each metadata
+record stores its byte offset into that stripped stream.
+
+### Encoding
+
+The metadata stream uses TLV type `TORS_JP_TLV_JPEG_MARKER` (0x0001). Its value
+is an 8-byte little-endian insertion offset followed by the exact marker bytes.
+Repeated 0xFF fill bytes, marker code, length bytes, and payload are retained.
+When multiple markers share an insertion offset, their TLV order defines their
+original order.
+
+### Parser behavior
+
+- Requires JPEG SOI and EOI markers.
+- Walks length-delimited marker segments outside entropy-coded scans.
+- Handles stuffed FF00 bytes and restart markers as scan data.
+- Detects markers between progressive scans.
+- Preserves non-metadata markers, scan headers, entropy bytes, EOI, and trailing
+  bytes in the stripped stream.
+- Extracts APP0-APP15 and COM segments as ordered offset records.
+- Uses a measure pass before writing output buffers; no internal allocation is
+  performed.
+
+The restore operation validates TLV framing, marker type and declared length,
+record ordering, and insertion offsets before reconstructing the byte stream.
+
+### Acceptance criteria
+
+The reconstructed JPEG must have exactly the same byte count and compare
+byte-for-byte equal to the original. A valid marker extraction is not itself a
+compression win. The future packed representation must also include container
+framing and the integrity field in the transmitted-size comparison. No network
+saving is claimed by this offline round-trip experiment.
+
+### Initial test coverage and limits
+
+The C17 unit test uses a synthetic marker stream with a repeated-FF marker
+prefix, APP0, a COM marker between two scans, stuffed scan data, and a restart
+marker. It verifies exact reconstruction and rejects a truncated segment and
+an out-of-range reinsertion offset.
+
+This is a structural parser prototype, not yet validated across a large real
+JPEG corpus or all JPEG extensions. Unusual marker placement, hierarchical
+JPEG modes, arithmetic coding, DNL use, and vendor-specific streams require
+further corpus testing before claiming broad compatibility.
