@@ -163,14 +163,16 @@ or a substitute for fuzzing and cross-platform validation.
 
 The PNG workflow compiles a Clang/libFuzzer harness with AddressSanitizer and
 UndefinedBehaviorSanitizer. It exercises the inspector, packed scanline
-decoder, and RGBA8 decoder using 15 pinned PNG Suite seed files. The harness
+decoder, RGBA8 decoder, and RGBA16 decoder using 15 pinned PNG Suite seed files. The harness
 caps input length at 1 MiB, decoded dimensions at 262,144 pixels, and output
 allocations to explicit limits.
 
-The first 30-second run completed 7,622,725 executions, reached 273 coverage
-counters and 585 features, and reported no crash, sanitizer finding, or
-timeout. Peak reported RSS was 452 MiB. The exact run and its limits are
-recorded in
+The initial 30-second run completed 7,622,725 executions. With RGBA16 added
+to the harness, a later 30-second run completed 11,230,804 executions, reached
+309 coverage counters and 642 features, and reported no crash, sanitizer
+finding, or timeout; peak reported RSS was 557 MiB. The later run is recorded
+in [RGBA16 experiment 001](../../experiments/formats/png/decoder/rgba16-pngsuite-001.md);
+the original run and limits remain in
 [fuzz experiment 001](../../experiments/formats/png/decoder/fuzz-validation-001.md).
 
 This is bounded initial fuzz evidence, not proof of safety. Large input files
@@ -199,8 +201,12 @@ order, output sizing, undersized buffers, and checked size-overflow rejection. T
 
 A real 16-bit grayscale PNG Suite sample (`basi0g16.png`) is decoded and
 compared sample-for-sample against Pillow's lossless integer grayscale values;
-the verifier does not convert the reference to RGBA8. This validation is
-limited to that sample and the synthetic fixtures; it does not establish
+the verifier does not convert the reference to RGBA8. All 1,024 pixel samples
+matched. The 8,192-byte RGBA16 output SHA-256 is
+`20d11e4ea6ebbc72542062f757cd6ad0c3e65e032a446f221f3efce6ea101f01`.
+See [RGBA16 experiment 001](../../experiments/formats/png/decoder/rgba16-pngsuite-001.md)
+for the pinned input, full hash, synthetic test scope, and CI records. This is
+one real grayscale/Adam7 profile plus synthetic coverage; it does not establish
 complete PNG compatibility or color-management correctness.
 
 This is a precision-preserving pixel conversion, not a byte-exact reconstruction
