@@ -1269,3 +1269,23 @@ This is an initial 30-second bounded run. Inputs above 1 MiB and images above
 262,144 pixels are skipped by the harness. It is not a formal safety proof;
 longer fuzz sessions, more malformed-chunk seeds, and other compiler targets
 remain future work.
+
+
+## PNG RGBA16 decoder increment
+
+The PNG research module adds `tors_png_decode_rgba16()` with a fixed serialized
+format: R, G, B, A channels, each 16-bit big-endian. Source 16-bit values are
+preserved; lower-depth source samples and palette entries are expanded to the
+16-bit range. Transparency keys are applied against the original source
+samples. Adam7 input uses the existing scanline reconstruction.
+
+The unit suite adds synthetic tests for grayscale, RGB, palette, gray-alpha,
+RGBA, tRNS, and Adam7 behavior. CI also compares the decoded output from the
+pinned 16-bit grayscale PNG Suite sample against Pillow's original integer
+samples, and runs RGBA16 on the sanitizer corpus. The fuzz harness calls the
+RGBA16 entry point with a 2 MiB output bound.
+
+This remains a pixel-conversion API, not a byte-exact PNG round-trip or a PNG
+compression codec. Real-file independent comparison is currently scoped to
+one 16-bit grayscale sample; no compression ratio or network saving is
+claimed.
