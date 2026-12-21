@@ -271,6 +271,23 @@ and does not extract/rewrite PNG metadata or implement chunk-level transforms.
 
 Specification: [TORS-PNG container v1.0](TORS_PNG_CONTAINER_V1.md)
 
-Reference-image trial: [container v1.0 workflow](../../.github/workflows/png-container-v01.yml)
-and its generated Actions artifact. The result must report the complete
-container size, not only the compressed payload.
+### Observed reference-image result — 2026-12-21
+
+On the pinned 5472 × 3080 RGB8 reference (21,897,288 bytes), the v1.0 encoder
+selected GZIP. The compressed payload was 21,882,077 bytes; after adding the
+complete 36-byte header, the TORS-PNG container measured 21,882,113 bytes.
+This saved 15,175 bytes, or 0.069301%, against the original PNG. The decoded
+PNG matched the source byte-for-byte; both SHA-256 values were
+`d23c44971761955f1db8c17cbb0f633e30779db48954faec8abc902552ba8d24`.
+
+This was a small positive size result for one already-compressed PNG, not a
+PNG-specific codec result. The payload is the original PNG byte stream wrapped
+in GZIP. See the [complete report](../../experiments/formats/png/container-v01/report.md),
+[machine-readable results](../../experiments/formats/png/container-v01/results.json),
+[protocol specification](TORS_PNG_CONTAINER_V1.md), and
+[successful reference workflow](https://github.com/maslaim5467-afk/TORS/actions/runs/50823061755).
+
+The earlier generic baseline GZIP wrapper measured 21,885,581 bytes and
+Zstandard-19 measured 21,891,854 bytes on the same source. TORS-PNG v1.0's
+complete container was 3,468 bytes smaller than that earlier GZIP wrapper.
+These are offline measurements on one sample; no network savings were measured.

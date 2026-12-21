@@ -1296,3 +1296,76 @@ claimed.
 The sample-scoped independent comparison and CI evidence for the 16-bit
 precision-preserving pixel conversion are documented in
 [RGBA16 PNG Suite experiment 001](formats/png/decoder/rgba16-pngsuite-001.md).
+
+
+## Experiment 21 — TORS-PNG v1.0 byte-preserving container
+
+### Purpose
+
+Create the first versioned TORS-PNG binary envelope and test its complete
+encoded size against the pinned 5472 × 3080 CC0 RGB8 PNG reference. The initial
+milestone is exact-byte transport, checksummed framing, and automatic
+compressed-versus-raw fallback; it is not yet a PNG-specific pixel codec.
+
+### Protocol and implementation
+
+- Specification: \`docs/formats/TORS_PNG_CONTAINER_V1.md\`
+- C17 API: \`formats/png/include/tors/formats/png/png_container.h\`
+- Implementation: \`formats/png/src/png_container.c\`
+- File tool: \`formats/png/tools/png_container_file.c\`
+- Tests: \`formats/png/tests/test_png_container.c\`
+- Workflow: \`.github/workflows/png-container-v01.yml\`
+
+The v1.0 envelope has a fixed 36-byte big-endian header with TPNG magic,
+version, codec ID, flags, original and payload lengths, original PNG CRC-32,
+and header CRC-32. Payload codec 0 stores the exact original PNG bytes; codec
+1 stores one GZIP member. The encoder selects GZIP only if the entire container
+including its header is strictly smaller than the input. Otherwise RAW fallback
+preserves the source bytes with a 36-byte container overhead.
+
+The implementation uses zlib GZIP with DEFLATE level 3 and maximum memory
+level for this trial. The compression setting is an encoder implementation
+choice, not a wire-format requirement.
+
+### Observed result — 2026-12-21
+
+Reference: \`archive-cc0.png\`, 5472 × 3080, RGB8, source size 21,897,288 bytes.
+
+| Measurement | Result |
+|---|---:|
+| Selected payload codec | GZIP |
+| GZIP payload | 21,882,077 bytes |
+| Complete TORS-PNG header | 36 bytes |
+| Complete TORS-PNG container | **21,882,113 bytes** |
+| Net bytes saved vs original | **15,175 bytes** |
+| Reduction vs original | **0.069301%** |
+| Original SHA-256 | \`d23c44971761955f1db8c17cbb0f633e30779db48954faec8abc902552ba8d24\` |
+| Restored SHA-256 | Identical |
+| Byte-exact reconstruction | **PASS** |
+
+For context, previous generic wrappers on this same PNG measured 21,885,581
+bytes for gzip-9 (11,707 bytes saved; 0.0535%) and 21,891,854 bytes for
+Zstandard-19 (5,434 bytes saved; 0.0248%). The complete v1.0 container was
+3,468 bytes smaller than the earlier gzip-9 wrapper on this sample.
+
+The full report and machine-readable data are committed at
+\`experiments/formats/png/container-v01/report.md\` and
+\`experiments/formats/png/container-v01/results.json\`. The large candidate
+container and byte-exact restored PNG are retained in the Actions artifact.
+The protocol run
+[50823061755](https://github.com/maslaim5467-afk/TORS/actions/runs/50823061755)
+and its build/test/reference trial completed successfully. The repository-wide
+C17 workflow
+[50823061748](https://github.com/maslaim5467-afk/TORS/actions/runs/50823061748)
+also completed successfully.
+
+### Interpretation and limits
+
+This is a small positive result for one PNG, not evidence that the container
+will reduce every PNG. The payload is still the original compressed PNG byte
+stream wrapped in GZIP; no pixel predictor, residual coder, or PNG-specific
+entropy codec is implemented. No color/ancillary metadata was stripped or
+rewritten. The experiment is offline and does not measure network savings.
+The next research increment should compare reversible PNG row filters and
+predictors with suitable entropy coders, while retaining full-container size
+accounting and exact fallback behavior.
