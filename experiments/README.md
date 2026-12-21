@@ -736,58 +736,6 @@ is the real 3280 × 3280 RAW sample after its actual packing and byte order
 have been independently verified.
 
 
-## Experiment 14 — real Lytro 12-bit packed RAW test
-
-### Source and format contract
-
-- Source: \`imageio/test_images/IMG_0001__frame.raw\`
-- Companion metadata: \`IMG_0001__frame.json\`
-- Dimensions: 3280 × 3280.
-- Representation: \`rawPacked\`.
-- Packing: 12 bits per sample, big-endian bit order, two samples per three bytes.
-- Bayer mosaic: 2 × 2 tile \`r,gr:gb,b\`, with the upper-left sensor position marked \`b\`.
-- Expected payload: 16,137,600 bytes.
-
-The metadata describes the packing convention. The ImageIO Lytro reader's
-\`rearrange_bits\` implementation is used as an independent cross-check of the
-two-samples-per-three-bytes bit extraction. The experiment additionally
-requires repacking all decoded samples to reproduce every original payload byte.
-
-### Procedure
-
-The C17 tool \`tools/tors_r12a_raw_trial.c\` downloads the raw payload using
-libcurl, verifies the exact expected body length, unpacks each MSB-first pair
-into two 12-bit samples, and runs both TORS-R12 and TORS-R12A on the same
-sample array. Each candidate is decoded and compared sample-by-sample with
-the unpacked input. The R12A-decoded samples are then packed back into the
-original byte layout and compared with the complete downloaded RAW byte stream.
-
-The workflow also checks the downloaded file's Git blob SHA-1 against the
-source repository's published blob identifier and records SHA-256 hashes for
-the downloaded and reconstructed files.
-
-### Size accounting
-
-- The baseline is the complete 16,137,600-byte packed RAW payload.
-- R12A candidate size includes its 16-byte header and all per-block control
-  bytes.
-- R12's varint stream is reported separately and also with a 16-byte
-  comparison-header allowance.
-- The selected representation retains the original whenever a candidate is
-  not strictly smaller.
-- Companion JSON metadata is not rewritten or embedded in this payload-only
-  trial; it remains a separate unchanged sidecar.
-
-### Limitations
-
-This tests one real Lytro sample, not the broad RAW ecosystem. It does not
-establish results for packed RAW formats with different bit depths, packing
-orders, row padding, endianness, or camera-specific sensor layouts. It is an
-offline encoding experiment: the source is downloaded before candidate
-generation, so it does not measure network savings. Encoder/decoder CPU time
-is recorded separately from data-size results.
-
-
 ## Experiment 14 — real packed RAW test for TORS-R12A
 
 ### Source and metadata
@@ -828,3 +776,39 @@ The original RAW and JSON are downloaded before the offline experiment, so
 this is not evidence of network savings. The test covers the RAW payload codec,
 not a complete camera-file container. If R12A is not smaller, selection falls
 back to the original representation.
+
+
+## Experiment 15 — compare TORS-R12A against zlib and Zstandard on real RAW
+
+### Objective
+
+Determine whether TORS-R12A's reduction on the selected real Lytro RAW
+sample is competitive with strong general-purpose lossless compressors.
+
+### Method
+
+The exact same packed RAW payload is independently encoded by:
+
+- TORS-R12A, including its format header and per-block control bytes;
+- zlib DEFLATE at level 9;
+- Zstandard at levels 1, 3, 9, and 19.
+
+Every general-purpose candidate is decompressed in the same C17 trial and
+compared byte-for-byte with the original packed RAW payload. The JSON sidecar
+is unchanged and its byte count is added to every complete representation
+total. The selected representation is the smallest fully validated payload;
+the original is retained whenever no candidate is smaller.
+
+### Required result fields
+
+The report records all candidate sizes, Zstandard version and levels,
+encode/decode CPU times, exact round-trip status, selected method, and combined
+payload-plus-metadata totals. Candidate output files are retained as workflow
+artifacts for reproducibility.
+
+### Interpretation
+
+This is an offline file-compression comparison, not a network-saving result.
+A real transfer saving requires the winning representation to be selected
+before the data crosses the metered connection. One RAW fixture is not enough
+to generalize across sensor layouts, cameras, or packed-RAW conventions.

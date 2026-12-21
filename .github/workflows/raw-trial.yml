@@ -43,7 +43,7 @@ jobs:
       - name: Install C17 build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get -o Dir::Cache::archives="$HOME/.cache/apt/archives" install -y cmake gcc ccache libcurl4-openssl-dev zlib1g-dev libjpeg-turbo-progs
+          sudo apt-get -o Dir::Cache::archives="$HOME/.cache/apt/archives" install -y cmake gcc ccache libcurl4-openssl-dev zlib1g-dev libzstd-dev libjpeg-turbo-progs
           sudo chmod -R a+rwX "$HOME/.cache/apt/archives"
 
       - name: Cache compiler outputs
@@ -86,6 +86,7 @@ jobs:
           path: |
             experiments/raw-r12a/candidate.r12a
             experiments/raw-r12a/candidate.zlib
+            experiments/raw-r12a/candidate.zstd
             experiments/raw-r12a/report.txt
             experiments/raw-r12a/roundtrip-sha256.txt
           if-no-files-found: error
@@ -93,7 +94,7 @@ jobs:
 
       - name: Commit reproducible experiment report
         run: |
-          rm -f experiments/raw-r12a/IMG_0001__frame.raw experiments/raw-r12a/IMG_0001__frame.json experiments/raw-r12a/raw-repacked-check.bin experiments/raw-r12a/candidate.r12a experiments/raw-r12a/candidate.zlib
+          rm -f experiments/raw-r12a/IMG_0001__frame.raw experiments/raw-r12a/IMG_0001__frame.json experiments/raw-r12a/raw-repacked-check.bin experiments/raw-r12a/candidate.r12a experiments/raw-r12a/candidate.zlib experiments/raw-r12a/candidate.zstd
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add experiments/raw-r12a/report.txt experiments/raw-r12a/roundtrip-sha256.txt

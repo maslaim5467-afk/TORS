@@ -9,6 +9,11 @@ option(TORS_BUILD_TESTS "Build TORS unit tests" ON)
 
 find_package(CURL REQUIRED)
 find_package(ZLIB REQUIRED)
+find_path(ZSTD_INCLUDE_DIR zstd.h)
+find_library(ZSTD_LIBRARY NAMES zstd)
+if(NOT ZSTD_INCLUDE_DIR OR NOT ZSTD_LIBRARY)
+    message(FATAL_ERROR "Zstandard development files are required")
+endif()
 
 add_library(tors_core STATIC
     src/tors_core.c
@@ -36,7 +41,8 @@ target_compile_options(tors-r12a-trial PRIVATE
 )
 
 add_executable(tors-r12a-raw-trial tools/tors_r12a_raw_trial.c)
-target_link_libraries(tors-r12a-raw-trial PRIVATE tors_core ZLIB::ZLIB)
+target_include_directories(tors-r12a-raw-trial PRIVATE ${ZSTD_INCLUDE_DIR})
+target_link_libraries(tors-r12a-raw-trial PRIVATE tors_core ZLIB::ZLIB ${ZSTD_LIBRARY})
 target_compile_options(tors-r12a-raw-trial PRIVATE
     $<$<C_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>
 )

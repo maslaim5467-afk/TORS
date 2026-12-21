@@ -44,7 +44,7 @@ jobs:
       - name: Install native dependencies
         run: |
           sudo apt-get update
-          sudo apt-get -o Dir::Cache::archives="$HOME/.cache/apt/archives" install -y ccache libcurl4-openssl-dev zlib1g-dev libjpeg-turbo-progs
+          sudo apt-get -o Dir::Cache::archives="$HOME/.cache/apt/archives" install -y ccache libcurl4-openssl-dev zlib1g-dev libzstd-dev libjpeg-turbo-progs
           sudo chmod -R a+rwX "$HOME/.cache/apt/archives"
 
       - name: Cache compiler outputs
