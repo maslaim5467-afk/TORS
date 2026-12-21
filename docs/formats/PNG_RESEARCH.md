@@ -60,7 +60,7 @@ separate experiment directories.
    transparency, and ancillary chunks.
 2. Validate the inspector against independent PNG implementations.
 3. Implement bounded IDAT decompression and scanline reconstruction.
-4. Measure existing PNG compression behavior before proposing a new method.
+4. Measure existing PNG compression behavior before proposing a new method. The reproducible baseline harness and method-selection rules are documented in `experiments/formats/png/baselines/README.md`.
 5. Explore reversible filtering/prediction and entropy coding independently.
 6. Specify a versioned TORS-PNG container/protocol only after experiments show
    which metadata and transformations are needed.
