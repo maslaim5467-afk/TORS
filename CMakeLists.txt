@@ -41,6 +41,12 @@ target_compile_options(tors-lab PRIVATE
 )
 
 add_executable(tors-jpeg-trial tools/tors_jpeg_trial.c)
+
+add_executable(tors-jp-jpeg-file-trial tools/tors_jp_jpeg_file_trial.c)
+target_link_libraries(tors-jp-jpeg-file-trial PRIVATE tors_core)
+target_compile_options(tors-jp-jpeg-file-trial PRIVATE
+    $<$<C_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>
+)
 target_link_libraries(tors-jpeg-trial PRIVATE CURL::libcurl)
 target_compile_options(tors-jpeg-trial PRIVATE
     $<$<C_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>
