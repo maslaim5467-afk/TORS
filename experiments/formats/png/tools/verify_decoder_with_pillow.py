@@ -102,8 +102,8 @@ def main():
     bit_depth = header[24]
     color_type = header[25]
     interlace = header[28]
-    if interlace != 0:
-        raise SystemExit("reference-image verification currently requires non-interlaced PNG")
+    if interlace not in (0, 1):
+        raise SystemExit(f"unsupported PNG interlace method {interlace}")
 
     expected = pillow_pixel_bytes(
         png_path, width, height, bit_depth, color_type
