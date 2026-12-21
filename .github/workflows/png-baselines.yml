@@ -23,10 +23,25 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+
+      - name: Prepare apt archive cache
+        run: |
+          mkdir -p "$HOME/.cache/apt/archives/partial"
+          chmod -R a+rwX "$HOME/.cache/apt/archives"
+
+      - name: Cache apt package archives
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/apt/archives
+          key: ${{ runner.os }}-apt-png-tools-v1
+          restore-keys: |
+            ${{ runner.os }}-apt-png-tools-
+
       - name: Install benchmark tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y python3 python3-pil gzip zstd optipng pngcrush advancecomp
+          sudo apt-get -o Dir::Cache::archives="$HOME/.cache/apt/archives" install -y python3 python3-pil gzip zstd optipng pngcrush advancecomp
+          sudo chmod -R a+rwX "$HOME/.cache/apt/archives"
       - name: Run standard compression baselines
         env:
           TORS_PNG_BENCH_REPEATS: "1"
