@@ -52,6 +52,7 @@ VPN and TUN interfaces can provide packet-level routing and measurement capabili
 - [Research goals and methodology](docs/RESEARCH.md)
 - [System architecture](docs/ARCHITECTURE.md)
 - [Platform integration plan](docs/PLATFORM_INTEGRATION.md)
+- [Format support matrix — tested and supported formats](docs/FORMAT_SUPPORT.md)
 - [RAW 12-bit R12A format-specific codec](docs/formats/RAW12_R12A.md)
 
 ## Project status
