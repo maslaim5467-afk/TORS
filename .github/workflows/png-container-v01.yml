@@ -37,10 +37,10 @@ jobs:
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 
       - name: Build TORS-PNG container and tests
-        run: cmake --build build --parallel --target tors-format-png-container-file tors-format-png-container-tests
+        run: cmake --build build --parallel --target tors-format-png-inspect tors-format-png-tests tors-format-png-decode-file tors-format-png-decoder-tests tors-format-png-container-file tors-format-png-container-tests
 
       - name: Run C tests
-        run: ctest --test-dir build --output-on-failure -R "tors-format-png-(container|decoder|tests)"
+        run: ctest --test-dir build --output-on-failure -R "tors-format-png-(container|decoder|tests|reference-sample)"
 
       - name: Run v1.0 on the pinned reference image
         run: |
