@@ -1,14 +1,14 @@
 # TORS-PNG — Research Module
 
-**Status:** Initial research scaffold. PNG is not yet a supported TORS format.  
+**Status:** Research prototype: PNG container inspector, not a supported TORS codec.  
 **Language baseline:** C17.
 
 ## Purpose
 
 This module begins format-specific PNG research inside the TORS system. Its
-first tool inspects the PNG container, reports basic IHDR/IDAT information,
-and validates chunk CRCs and structural boundaries. It does not decode pixels,
-recompress image data, or define a TORS transfer protocol.
+first tool inspects the PNG container, reports IHDR/IDAT information, and
+validates chunk CRCs and selected structural constraints. It does not yet
+decode pixels, recompress image data, or define a TORS transfer protocol.
 
 ## Current module
 
@@ -21,29 +21,43 @@ recompress image data, or define a TORS transfer protocol.
 
 ## Current inspection scope
 
-The initial inspector checks:
+The inspector currently checks:
 
 - PNG signature;
-- chunk boundaries and lengths;
+- chunk boundaries and the 31-bit maximum chunk length;
+- chunk type alphabetic bytes and the reserved bit;
 - CRC for each chunk;
-- IHDR presence and basic structural fields;
-- IDAT sequence contiguity;
-- zero-length IEND and absence of trailing bytes;
-- total IDAT payload size.
+- IHDR presence, dimensions, legal bit-depth/color-type combinations,
+  compression/filter methods, and interlace method;
+- PLTE placement, size, and indexed-color palette bounds;
+- contiguous IDAT sequence and required PLTE for indexed-color images;
+- rejection of unknown critical chunks;
+- zero-length IEND and absence of trailing bytes.
 
 It reports dimensions, bit depth, color type, interlace method, chunk count,
 and compressed IDAT payload bytes.
 
-It does **not** yet validate every PNG semantic constraint, decompress IDAT,
-reverse PNG scanline filters, decode pixels, validate palettes/transparency,
-or preserve ancillary metadata in a transformed representation. The initial
-tests use a deliberately minimal synthetic container and do not establish
-compatibility with the full PNG ecosystem.
+It does **not** decompress IDAT, reverse PNG scanline filters, decode pixels,
+validate every ancillary-chunk rule or all cross-chunk semantic constraints,
+or preserve ancillary metadata in a transformed representation. The
+synthetic tests validate selected parser rules. The committed reference PNG
+adds one real-world structural/CRC test, not proof of broad PNG compatibility.
+
+## Reference corpus
+
+The first reference sample is stored unchanged at:
+
+`experiments/formats/png/corpus/archive-cc0.png`
+
+Its provenance, license, byte count, and SHA-256 are recorded in the adjacent
+`README.md`. The current CI runs the inspector against this real file as a
+separate CTest case. Keep the baseline immutable; derived files belong in
+separate experiment directories.
 
 ## Research plan
 
-1. Build a corpus of valid PNG samples covering color types, bit depths,
-   interlace modes, palettes, transparency, and ancillary chunks.
+1. Expand the corpus across color types, bit depths, interlace modes, palettes,
+   transparency, and ancillary chunks.
 2. Validate the inspector against independent PNG implementations.
 3. Implement bounded IDAT decompression and scanline reconstruction.
 4. Measure existing PNG compression behavior before proposing a new method.
@@ -57,7 +71,7 @@ compatibility with the full PNG ecosystem.
 
 - A parser/tool being present does not mean PNG is supported.
 - A protocol proposal is not a codec implementation.
-- Any compression claim must include headers, indexes, metadata, and fallback
+- A compression claim must include headers, indexes, metadata, and fallback
   overhead in the total candidate size.
 - Exact reconstruction must be verified, preferably with byte equality and
   SHA-256.
